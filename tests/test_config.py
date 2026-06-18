@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from stock_selection.config import load_config
+from stock_selection.config import load_config, parse_config
 
 
 def test_load_default_config():
@@ -14,6 +14,49 @@ def test_load_default_config():
     assert config.scoring.sentiment_weight == 10
     assert config.scoring.risk_weight == 15
     assert config.output.top_n == 30
+
+
+def test_parse_config_builds_app_config_from_raw_dict():
+    config = parse_config(
+        {
+            "universe": {
+                "include_boards": ["main", "gem"],
+                "exclude_boards": ["star", "bse"],
+            },
+            "data": {
+                "provider": "fixture",
+                "cache_dir": ".cache/stock_selection",
+            },
+            "windows": {
+                "short_days": 5,
+                "trend_days": 20,
+                "context_days": 60,
+            },
+            "scoring": {
+                "sector_weight": 30,
+                "trend_weight": 35,
+                "leader_weight": 10,
+                "sentiment_weight": 10,
+                "risk_weight": 15,
+            },
+            "sentiment": {
+                "enabled": True,
+                "mode": "keyword",
+                "max_weight": 10,
+                "require_evidence": True,
+                "positive_keywords": ["涨价"],
+                "negative_keywords": ["减持"],
+            },
+            "output": {
+                "formats": ["table", "csv", "json"],
+                "top_n": 30,
+            },
+        }
+    )
+
+    assert config.data.provider == "fixture"
+    assert config.windows.context_days == 60
+    assert config.sentiment.positive_keywords == ["涨价"]
 
 
 def test_normalized_weights_with_sentiment_enabled():

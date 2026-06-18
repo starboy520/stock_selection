@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 import yaml
 
@@ -90,14 +91,18 @@ class AppConfig:
         }
 
 
+def parse_config(raw: dict[str, Any]) -> AppConfig:
+    return AppConfig(
+        universe=UniverseConfig(**raw["universe"]),
+        data=DataConfig(**raw["data"]),
+        windows=WindowConfig(**raw["windows"]),
+        scoring=ScoringConfig(**raw["scoring"]),
+        sentiment=SentimentConfig(**raw["sentiment"]),
+        output=OutputConfig(**raw["output"]),
+    )
+
+
 def load_config(path: Path | str) -> AppConfig:
     raw_config = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
 
-    return AppConfig(
-        universe=UniverseConfig(**raw_config["universe"]),
-        data=DataConfig(**raw_config["data"]),
-        windows=WindowConfig(**raw_config["windows"]),
-        scoring=ScoringConfig(**raw_config["scoring"]),
-        sentiment=SentimentConfig(**raw_config["sentiment"]),
-        output=OutputConfig(**raw_config["output"]),
-    )
+    return parse_config(raw_config)
