@@ -12,8 +12,17 @@ from stock_selection.providers.fixture_data import (
 
 class FixtureProvider:
     def __init__(self) -> None:
+        amounts = {
+            "000001": 3_000_000_000,
+            "000002": 1_200_000_000,
+            "300001": 1_600_000_000,
+        }
         self._bars = {
-            stock.symbol: make_bars(start=10 + index * 3, step=0.2 + index * 0.03)
+            stock.symbol: make_bars(
+                start=10 + index * 3,
+                step=0.2 + index * 0.03,
+                amount=amounts.get(stock.symbol, 500_000_000),
+            )
             for index, stock in enumerate(FIXTURE_STOCKS)
         }
 
