@@ -13,7 +13,7 @@ class Board(str, Enum):
 
 class LeaderType(str, Enum):
     LEADER = "龙头"
-    POTENTIAL_LEADER = "准龙头"
+    NEAR_LEADER = "准龙头"
     FOLLOWER = "跟随股"
 
 
