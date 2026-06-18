@@ -1,124 +1,125 @@
-# A-Share Stock Selection Tool Design
+# A股盘后选股工具设计
 
-Date: 2026-06-18
+日期：2026-06-18
 
-## Goal
+## 目标
 
-Build a first version of an A-share stock selection tool for daily after-close use.
-The tool should find a research candidate pool, not issue buy or sell advice.
+构建第一版 A 股选股工具，用于每天盘后筛选值得进一步研究的候选股票池。
 
-The first version focuses on:
+这个工具不直接给买卖建议，也不做自动交易。第一版重点是把“板块强 + 个股趋势好 + 题材情绪有支撑 + 风险不过高”这套逻辑做稳定、可解释。
 
-- Strong sector plus healthy individual stock trend.
-- Balanced candidates that are strong enough to notice but not extremely overheated.
-- Main board and ChiNext stocks.
-- Pluggable market data and sentiment modules.
-- CLI output first, with dashboard support left for a later phase.
+第一版关注：
 
-## Non-Goals
+- 强势板块和趋势健康的个股结合。
+- 候选风格偏均衡：足够强，但不过度追高。
+- 股票范围先覆盖沪深主板和创业板。
+- 市场数据源和新闻情绪模块都做成可插拔。
+- 先做命令行输出，后续再扩展 Dashboard。
 
-The first version will not include:
+## 非目标
 
-- Intraday real-time monitoring.
-- Direct trading recommendations.
-- Automated order placement.
-- Full historical backtesting.
-- A web dashboard.
-- STAR Market or Beijing Stock Exchange coverage.
-- LLM-based sentiment analysis implementation.
+第一版暂不做：
 
-## Product Shape
+- 盘中实时监控。
+- 直接交易建议。
+- 自动下单。
+- 完整历史回测。
+- Web Dashboard。
+- 科创板和北交所覆盖。
+- LLM 深度新闻情绪分析实现。
 
-The first version is a modular Python CLI.
+## 产品形态
 
-Primary command:
+第一版做成模块化 Python CLI。
+
+核心命令示例：
 
 ```bash
 stock-select run --date 2026-06-18
 ```
 
-Expected result:
+预期输出：
 
-- A ranked Top N candidate list.
-- Sector score, trend score, sentiment score, risk score, and composite score.
-- Human-readable reasons for every selected stock.
-- Risk notes where relevant.
-- Table output for terminal use.
-- CSV and JSON output for later review or dashboard integration.
+- Top N 候选股票列表。
+- 板块分、趋势分、情绪分、风险分和综合分。
+- 每只股票都有可读的入选理由。
+- 必要时给出风险提示。
+- 终端表格输出。
+- CSV 和 JSON 输出，方便后续复盘或接 Dashboard。
 
-## First-Version Scope
+## 第一版范围
 
-### Usage Rhythm
+### 使用节奏
 
-The tool runs once per trading day after market close.
+工具每天盘后运行一次。
 
-Daily after-close mode is the first target because:
+选择盘后模式作为第一版，是因为：
 
-- End-of-day prices and volumes are stable.
-- Signals are easier to explain and verify.
-- It avoids noisy intraday false positives.
-- It keeps the first version focused on selection logic instead of monitoring infrastructure.
+- 收盘价和成交量已经固定，信号更稳定。
+- 更容易解释和复盘。
+- 避免盘中假突破、频繁报警和情绪化操作。
+- 第一版可以专注选股逻辑，而不是实时监控系统。
 
-### Universe
+### 股票池
 
-Included:
+第一版包含：
 
-- Shanghai and Shenzhen main board stocks.
-- ChiNext stocks.
+- 沪深主板。
+- 创业板。
 
-Excluded in the first version:
+第一版排除：
 
-- STAR Market.
-- Beijing Stock Exchange.
-- ST or delisting-risk stocks.
-- Suspended stocks.
-- Stocks with incomplete data.
-- Stocks below configured liquidity thresholds.
+- 科创板。
+- 北交所。
+- ST 或有退市风险的股票。
+- 停牌股票。
+- 数据不完整的股票。
+- 低于配置流动性阈值的股票。
 
-Future extension:
+后续扩展：
 
-- STAR Market support must remain possible without rewriting the core selection logic.
+- 需要预留科创板支持，不能把主板/创业板规则写死到核心逻辑里。
 
-### Candidate Style
+### 候选风格
 
-The first version uses a balanced style:
+第一版使用均衡型候选风格：
 
-- Prefer clear upward trends.
-- Prefer sectors with recent strength.
-- Avoid candidates that are too extreme or obviously overheated.
-- Prefer explainable signals over black-box ranking.
+- 偏好趋势明确向上的股票。
+- 偏好最近表现强的板块。
+- 避免短期极端暴涨、明显过热的候选。
+- 优先使用可解释信号，不做黑箱排名。
 
-## Architecture
+## 架构
 
-The system is split into small modules with clear boundaries.
+系统拆成边界清晰的小模块：
 
 ```text
 DataProvider
-  -> market data, sector data, stock metadata, optional news data
+  -> 行情数据、板块数据、股票基础信息、可选新闻数据
 
 Universe
-  -> eligible stock pool
+  -> 生成合格股票池
 
 SectorScorer
-  -> sector strength score
+  -> 计算板块强度分
 
 TrendScorer
-  -> individual stock trend score
+  -> 计算个股趋势分
 
 SentimentProvider
-  -> optional theme and news sentiment signals
+  -> 可选的题材/新闻情绪信号
 
 RiskFilter
-  -> hard exclusions and risk penalties
+  -> 硬过滤和风险惩罚
 
 Ranker
-  -> composite score and candidate ranking
+  -> 综合打分和排序
 
 Reporter
-  -> table, CSV, and JSON output
+  -> 输出表格、CSV、JSON
 ```
 
-Suggested file structure:
+建议文件结构：
 
 ```text
 stock_selection/
@@ -141,107 +142,109 @@ tests/
 docs/superpowers/specs/
 ```
 
-## Data Provider Design
+## 数据源设计
 
-Market data access must be pluggable.
+市场数据访问必须可插拔。
 
-The first implementation can use a free public source such as AkShare, but the selection logic should depend only on a provider interface.
+第一版可以先使用免费公开数据源，例如 AkShare。但选股逻辑只能依赖统一的 provider 接口，不能直接绑定某个数据源。
 
-The provider interface should support:
+Provider 接口需要支持：
 
-- Stock metadata.
-- Historical daily bars.
-- Sector membership.
-- Sector daily performance.
-- Suspension or listing status when available.
-- Optional news titles or theme events.
+- 股票基础信息。
+- 历史日线行情。
+- 板块归属。
+- 板块日度表现。
+- 停牌或上市状态，取决于数据源能力。
+- 可选新闻标题或题材事件。
 
-Future providers:
+后续可扩展 provider：
 
-- Tushare Pro.
-- Commercial data vendors.
-- Local cached datasets.
+- Tushare Pro。
+- 商业数据源。
+- 本地缓存数据集。
 
-## Time Windows
+## 时间窗口
 
-The tool should not analyze only the current trading day.
+工具不能只分析当天数据。
 
-It should fetch enough history to calculate recent strength and trend context.
+需要拉取足够历史数据，才能判断最近强度和趋势背景。
 
-Default windows:
+默认时间窗口：
 
-- Current day: latest state and trigger confirmation.
-- 5 trading days: main short-term strength window.
-- 20 trading days: trend confirmation window.
-- 60 trading days: moving average, drawdown, and stage-position context.
+- 当天：确认最新收盘状态和触发信号。
+- 近 5 个交易日：主要短期强度窗口。
+- 近 20 个交易日：趋势确认窗口。
+- 近 60 个交易日：均线、回撤和阶段位置背景。
 
-Interpretation:
+解释方式：
 
-- Recent timeliness is mainly judged by the 5-day window.
-- The 20-day and 60-day windows reduce the chance of chasing one-day spikes.
-- Current-day data confirms the latest close, volume, breakout, and sentiment state.
+- 时效性主要看近 5 个交易日。
+- 20 日和 60 日窗口用于降低单日脉冲误导。
+- 当天数据用于确认最新收盘、成交量、突破和情绪状态。
 
-News sentiment decay:
+新闻情绪时间衰减：
 
-- Same-day news has the highest weight.
-- News from the last 3 trading days can still contribute.
-- News older than 7 calendar days should usually not contribute, unless it is a longer-term policy or industry event.
+- 当天新闻权重最高。
+- 近 3 个交易日新闻仍可贡献情绪分。
+- 超过 7 个自然日的新闻通常不加分，除非属于长期政策或产业趋势。
 
-## Selection Logic
+## 选股逻辑
 
-The target formula is:
-
-```text
-strong sector + healthy individual trend + supported theme sentiment + acceptable risk
-```
-
-### Sector Strength
-
-SectorScorer should produce an explainable score using signals such as:
-
-- 5-day sector return.
-- 20-day sector return.
-- Percentage of rising stocks in the sector.
-- Count or percentage of stocks near recent highs.
-- Relative strength versus a broad market index.
-
-Example reason:
+目标公式：
 
 ```text
-The sector ranks highly by 5-day strength, maintains a positive 20-day trend, and has broad participation.
+强势板块 + 个股趋势健康 + 题材情绪有支撑 + 风险可接受
 ```
 
-### Individual Trend
+### 板块强度
 
-TrendScorer should score stocks within stronger sectors.
+SectorScorer 需要生成可解释的板块强度分。
 
-Signals:
+可使用信号：
 
-- Price above the 20-day and 60-day moving averages.
-- 20-day moving average slopes upward.
-- Stock is near a recent high but not in an extreme short-term surge.
-- Volume is moderately expanding.
-- Recent drawdown is controlled.
-- Stock has recent relative strength versus the broad market.
+- 板块近 5 日涨幅。
+- 板块近 20 日涨幅。
+- 板块内上涨股票占比。
+- 板块内接近阶段新高的股票数量或占比。
+- 相对大盘指数的强弱。
 
-Example reason:
+示例理由：
 
 ```text
-Price is above the 20-day and 60-day moving averages, the 20-day moving average is rising, and volume expanded moderately.
+该板块近 5 日强度排名靠前，20 日趋势仍向上，且板块内上涨股票占比较高。
 ```
 
-### Theme Sentiment
+### 个股趋势
 
-Theme sentiment is optional and pluggable.
+TrendScorer 只在较强板块内筛选个股。
 
-First-version implementation:
+可使用信号：
 
-- `keyword` mode.
-- Use news titles, theme titles, or manually collected headline-like items.
-- Match positive and negative keyword rules.
-- Produce evidence-backed sentiment boosts.
+- 股价位于 20 日和 60 日均线上方。
+- 20 日均线向上。
+- 股价接近阶段高位，但不是短期极端暴涨。
+- 成交量温和放大。
+- 最近回撤可控。
+- 个股相对大盘有近期强度。
 
-Supported modes:
+示例理由：
+
+```text
+股价站上 20 日和 60 日均线，20 日均线向上，成交量温和放大。
+```
+
+### 题材情绪
+
+题材情绪是可选、可插拔模块。
+
+第一版实现：
+
+- `keyword` 模式。
+- 使用新闻标题、题材标题，或手动收集的标题类数据。
+- 匹配正向和负向关键词规则。
+- 生成带证据的情绪加分。
+
+支持模式：
 
 ```text
 off
@@ -249,80 +252,82 @@ keyword
 llm
 ```
 
-First version implements:
+第一版实现：
 
 ```text
 off
 keyword
 ```
 
-Future extension:
+后续扩展：
 
-- `llm` mode for news clustering, theme identification, industry-chain mapping, and deeper explanation.
-- Example: MLCC price increases map to passive components and related electronics sectors.
+- `llm` 模式，用于新闻聚类、主题识别、产业链映射和更深入解释。
+- 示例：MLCC 涨价可以映射到被动元件、电子元件等相关方向。
 
-Sentiment must not be a black-box score. It must return evidence.
+情绪分不能是黑箱分数，必须返回证据。
 
-Example sentiment result:
+示例情绪结果：
 
 ```json
 {
-  "theme": "MLCC price increase",
+  "theme": "MLCC涨价",
   "sentiment": "positive",
   "confidence": 0.82,
-  "related_sectors": ["passive components", "electronic components"],
-  "evidence": ["News title mentioning MLCC price increase"]
+  "related_sectors": ["被动元件", "电子元件"],
+  "evidence": ["新闻标题提到 MLCC 涨价"]
 }
 ```
 
-### Risk Filtering
+### 风险过滤
 
-RiskFilter has two roles:
+RiskFilter 有两个职责：
 
-- Hard exclusions.
-- Score penalties and warning notes.
+- 硬过滤。
+- 扣分和风险提示。
 
-Hard exclusions:
+硬过滤：
 
-- ST or delisting-risk stocks.
-- Suspended stocks.
-- Missing or insufficient history.
-- Very low liquidity.
+- ST 或有退市风险。
+- 停牌。
+- 历史数据缺失或不足。
+- 流动性过低。
 
-Penalties or warnings:
+扣分或提示：
 
-- Short-term price increase is too extreme.
-- Abnormal volume spike.
-- Large upper shadow after a sharp move.
-- Recent drawdown is too large.
-- Sentiment evidence exists but price action does not confirm it.
+- 短期涨幅过大。
+- 异常巨量。
+- 大涨后出现明显长上影。
+- 最近回撤过大。
+- 有情绪证据，但价格走势没有确认。
 
-## Scoring
+## 打分
 
-Default score weights:
-
-```text
-sector strength: 35%
-individual trend: 40%
-theme sentiment: 10%
-risk and liquidity: 15%
-```
-
-When sentiment is disabled, the 10% sentiment weight is redistributed across sector strength and individual trend.
-
-The exact redistribution should be configurable. A reasonable default:
+默认权重：
 
 ```text
-sector strength: 40%
-individual trend: 45%
-risk and liquidity: 15%
+板块强度：35%
+个股趋势：40%
+题材情绪：10%
+风险/流动性：15%
 ```
 
-## Configuration
+关闭情绪模块时，把情绪的 10% 权重重新分配给板块和趋势。
 
-Configuration should live in `config.yaml`.
+默认重新分配：
 
-Example:
+```text
+板块强度：40%
+个股趋势：45%
+风险/流动性：15%
+```
+
+权重需要可配置。
+
+## 配置
+
+配置文件使用 `config.yaml`。
+
+示例：
 
 ```yaml
 universe:
@@ -350,32 +355,33 @@ sentiment:
   max_weight: 10
   require_evidence: true
   positive_keywords:
-    - "price increase"
-    - "order growth"
-    - "policy support"
-    - "earnings pre-increase"
-    - "domestic substitution"
+    - "涨价"
+    - "订单增长"
+    - "政策支持"
+    - "业绩预增"
+    - "国产替代"
+    - "景气度提升"
   negative_keywords:
-    - "regulatory penalty"
-    - "shareholder reduction"
-    - "loss"
-    - "price decline"
-    - "investigation"
+    - "监管处罚"
+    - "减持"
+    - "亏损"
+    - "价格下跌"
+    - "调查"
 
 output:
   formats: ["table", "csv", "json"]
   top_n: 30
 ```
 
-## CLI Commands
+## CLI 命令
 
-Initial command:
+初始命令：
 
 ```bash
 stock-select run --date 2026-06-18
 ```
 
-Useful options:
+常用参数：
 
 ```bash
 stock-select run --date 2026-06-18 --top 30
@@ -386,105 +392,106 @@ stock-select run --date 2026-06-18 --output csv
 stock-select run --date 2026-06-18 --output json
 ```
 
-## Output Design
+## 输出设计
 
-Table columns:
+表格字段：
 
-- Rank.
-- Stock code.
-- Stock name.
-- Sector.
-- Composite score.
-- Sector score.
-- Trend score.
-- Sentiment score.
-- Risk score.
-- Reasons.
-- Risk notes.
+- 排名。
+- 股票代码。
+- 股票名称。
+- 所属板块。
+- 综合分。
+- 板块分。
+- 趋势分。
+- 情绪分。
+- 风险分。
+- 入选理由。
+- 风险提示。
 
-Example:
+示例：
 
 ```text
-1  000000  Example Stock  Passive Components  86
-   Reasons:
-   - Sector ranks highly by 5-day strength.
-   - Price is above the 20-day and 60-day moving averages.
-   - 20-day moving average is rising.
-   - MLCC price-increase headline triggered sentiment boost.
-   Risks:
-   - 10-day return is elevated; avoid chasing.
+1  000000  示例股份  被动元件  86
+   理由：
+   - 所属板块近 5 日强度排名靠前。
+   - 股价站上 20 日和 60 日均线。
+   - 20 日均线向上。
+   - MLCC 涨价新闻触发情绪加分。
+   风险：
+   - 近 10 日涨幅偏高，注意追高风险。
 ```
 
-CSV and JSON should contain the same information so that future dashboards can reuse the output without changing the ranking engine.
+CSV 和 JSON 需要包含同样的信息，方便后续 Dashboard 直接复用输出，不需要重写排名引擎。
 
-## Testing Strategy
+## 测试策略
 
-Use focused tests around the core logic.
+围绕核心逻辑做聚焦测试。
 
-### Unit Tests
+### 单元测试
 
-Test:
+测试内容：
 
-- Board inclusion and exclusion.
-- ST, suspended, incomplete-data, and liquidity filters.
-- Sector score calculations.
-- Trend score calculations.
-- Sentiment keyword matching.
-- Score weight normalization when sentiment is disabled.
-- Reason generation.
+- 板块包含和排除规则。
+- ST、停牌、数据不完整、低流动性过滤。
+- 板块分计算。
+- 趋势分计算。
+- 情绪关键词匹配。
+- 关闭情绪模块后的权重归一。
+- 入选理由生成。
 
-### Integration Tests
+### 集成测试
 
-Use a small fixture dataset to run the full pipeline:
+使用一小份 fixture 数据跑完整流程：
 
 ```text
 provider -> universe -> sector scoring -> trend scoring -> sentiment scoring -> filtering -> ranking -> reporting
 ```
 
-The integration test should verify:
+集成测试需要验证：
 
-- A candidate list is generated.
-- Excluded stocks do not appear.
-- Each candidate includes score details.
-- Each candidate includes at least one reason.
-- Sentiment can be enabled and disabled.
+- 可以生成候选列表。
+- 被排除股票不会出现在结果中。
+- 每个候选都有分项分数。
+- 每个候选至少有一条入选理由。
+- 情绪模块可以开启和关闭。
 
-### Provider Tests
+### Provider 测试
 
-Provider tests should verify:
+Provider 测试需要验证：
 
-- Required fields are present.
-- Missing data produces clear errors.
-- Provider-specific failures do not crash the whole system without explanation.
+- 必要字段存在。
+- 缺失数据时给出清晰错误。
+- 数据源异常时，不会在没有解释的情况下让整个系统崩溃。
 
-## Acceptance Criteria
+## 验收标准
 
-The first version is accepted when:
+第一版满足以下条件即可验收：
 
-- The CLI can run for a specified after-close date.
-- The CLI outputs a Top N candidate list.
-- The stock universe includes main board and ChiNext, and excludes STAR Market and BSE.
-- ST, suspended, incomplete-data, and low-liquidity stocks are filtered.
-- Each selected stock has sector, trend, sentiment, risk, and composite score details.
-- Each selected stock has human-readable reasons.
-- Sentiment can run in `off` or `keyword` mode.
-- Disabling sentiment mode does not break the main selection flow.
-- CSV and JSON outputs are available.
-- Core scoring and filtering behavior is covered by tests.
-- The design leaves room for dashboard, STAR Market, Tushare, and LLM sentiment extensions.
+- CLI 可以针对指定盘后日期运行。
+- CLI 输出 Top N 候选股票列表。
+- 股票池包含沪深主板和创业板，排除科创板和北交所。
+- ST、停牌、数据不完整、低流动性股票会被过滤。
+- 每只入选股票都有板块、趋势、情绪、风险和综合分。
+- 每只入选股票都有可读的入选理由。
+- 情绪模块支持 `off` 和 `keyword` 模式。
+- 关闭情绪模块后，主选股流程仍然可以运行。
+- 支持 CSV 和 JSON 输出。
+- 核心评分和过滤行为有测试覆盖。
+- 架构为 Dashboard、科创板、Tushare 和 LLM 情绪分析预留扩展空间。
 
-## Future Extensions
+## 后续扩展
 
-Planned future directions:
+后续方向：
 
-- STAR Market support.
-- Dashboard for reviewing sectors, candidates, reasons, and charts.
-- Tushare Pro or commercial provider integration.
-- LLM sentiment mode:
-  - News deduplication.
-  - Theme clustering.
-  - Industry-chain mapping.
-  - Positive and negative impact analysis.
-  - Evidence-based explanations.
-- Backtesting for evaluating factor combinations.
-- Intraday monitoring for candidates already selected by the after-close pipeline.
+- 科创板支持。
+- Dashboard，用于查看板块、候选股、入选理由和图表。
+- Tushare Pro 或商业数据源接入。
+- LLM 情绪模式：
+  - 新闻去重。
+  - 主题聚类。
+  - 产业链映射。
+  - 利好和利空影响分析。
+  - 基于证据的解释。
+- 回测，用于评估因子组合。
+- 盘中监控，但只监控盘后流程已经筛出的候选股票。
+
