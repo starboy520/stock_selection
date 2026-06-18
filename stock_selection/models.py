@@ -61,7 +61,7 @@ class LeaderResult:
 @dataclass(frozen=True)
 class SentimentResult:
     score: float
-    evidence: list[NewsItem] = field(default_factory=list)
+    evidence: list[str] = field(default_factory=list)
     reasons: list[str] = field(default_factory=list)
 
 

@@ -11,7 +11,7 @@ def test_fixture_provider_returns_required_data():
     news = provider.get_news("2026-06-18")
 
     assert {stock.symbol for stock in stocks} >= {"000001", "000002", "300001"}
-    assert len(bars) >= 60
+    assert len(bars) == 60
     assert sectors["000001"] == "被动元件"
     assert "被动元件" in sector_returns
     assert any("MLCC" in item.title for item in news)
