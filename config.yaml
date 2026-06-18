@@ -1,0 +1,42 @@
+universe:
+  include_boards: ["main", "gem"]
+  exclude_boards: ["star", "bse"]
+
+data:
+  provider: "fixture"
+  cache_dir: ".cache/stock_selection"
+
+windows:
+  short_days: 5
+  trend_days: 20
+  context_days: 60
+
+scoring:
+  sector_weight: 30
+  trend_weight: 35
+  leader_weight: 10
+  sentiment_weight: 10
+  risk_weight: 15
+
+sentiment:
+  enabled: true
+  mode: "keyword"
+  max_weight: 10
+  require_evidence: true
+  positive_keywords:
+    - "涨价"
+    - "订单增长"
+    - "政策支持"
+    - "业绩预增"
+    - "国产替代"
+    - "景气度提升"
+  negative_keywords:
+    - "监管处罚"
+    - "减持"
+    - "亏损"
+    - "价格下跌"
+    - "调查"
+
+output:
+  formats: ["table", "csv", "json"]
+  top_n: 30
