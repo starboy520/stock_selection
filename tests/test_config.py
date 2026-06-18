@@ -1,5 +1,7 @@
 from pathlib import Path
 
+import pytest
+
 from stock_selection.config import load_config, parse_config
 
 
@@ -114,3 +116,57 @@ output:
         "sentiment": 0.00,
         "risk": 0.15,
     }
+
+
+def test_normalized_weights_raises_when_weights_do_not_total_100():
+    config = parse_config(
+        {
+            "universe": {
+                "include_boards": ["main", "gem"],
+                "exclude_boards": ["star", "bse"],
+            },
+            "data": {
+                "provider": "fixture",
+                "cache_dir": ".cache/stock_selection",
+            },
+            "windows": {
+                "short_days": 5,
+                "trend_days": 20,
+                "context_days": 60,
+            },
+            "scoring": {
+                "sector_weight": 30,
+                "trend_weight": 35,
+                "leader_weight": 10,
+                "sentiment_weight": 10,
+                "risk_weight": 10,
+            },
+            "sentiment": {
+                "enabled": True,
+                "mode": "keyword",
+                "max_weight": 10,
+                "require_evidence": True,
+                "positive_keywords": ["涨价"],
+                "negative_keywords": ["减持"],
+            },
+            "output": {
+                "formats": ["table", "csv", "json"],
+                "top_n": 30,
+            },
+        }
+    )
+
+    with pytest.raises(ValueError, match="Scoring weights must total 100"):
+        config.normalized_weights()
+
+
+def test_temporary_cli_stub_returns_not_implemented(capsys):
+    from stock_selection.cli import main
+
+    exit_code = main([])
+
+    assert exit_code == 2
+    assert (
+        capsys.readouterr().out.strip()
+        == "stock-select CLI is not implemented yet; run Task 8 to enable selection."
+    )
