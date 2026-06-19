@@ -11,13 +11,6 @@ def _five_day_return(symbol: str, provider: DataProvider) -> float:
     return bars[-1].close / bars[0].close - 1
 
 
-def _latest_amount(symbol: str, provider: DataProvider) -> float:
-    bars = provider.get_daily_bars(symbol, 1)
-    if not bars:
-        return 0.0
-    return bars[-1].amount
-
-
 def _rank_score(rank_index: int, total: int) -> float:
     if total <= 1:
         return 100.0
@@ -40,6 +33,17 @@ def _follower_with_reason(reason: str) -> LeaderResult:
     )
 
 
+def _member_metrics(symbol: str, provider: DataProvider) -> dict[str, float] | None:
+    bars = provider.get_daily_bars(symbol, 5)
+    if len(bars) < 5:
+        return None
+
+    return {
+        "return": _five_day_return(symbol, provider),
+        "amount": bars[-1].amount,
+    }
+
+
 def score_leader(
     symbol: str,
     sector_members: list[str],
@@ -51,18 +55,18 @@ def score_leader(
     if symbol not in sector_members:
         return _follower_with_reason(f"{symbol} 不在板块成员中，龙头数据不足")
 
-    symbol_bars = provider.get_daily_bars(symbol, 5)
-    if len(symbol_bars) < 5:
+    if _member_metrics(symbol, provider) is None:
         return _follower_with_reason(f"{symbol} 历史数据不足，无法判断龙头")
 
     metrics = {
-        member: {
-            "return": _five_day_return(member, provider),
-            "amount": _latest_amount(member, provider),
-        }
+        member: member_metrics
         for member in sector_members
+        if (member_metrics := _member_metrics(member, provider)) is not None
     }
     total = len(metrics)
+    if total < 2:
+        return _follower_with_reason("板块有效可比成员不足，无法判断龙头")
+
     return_ranks = {
         member: index
         for index, member in enumerate(

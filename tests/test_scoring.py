@@ -18,6 +18,14 @@ def test_sector_scoring_rewards_recent_strength():
     assert any("近 5 日" in reason for reason in result.reasons)
 
 
+def test_sector_scoring_uses_available_trend_window_reason_for_short_history():
+    result = score_sector("测试板块", [0.01, 0.02, 0.01, 0.02, 0.01])
+
+    assert any("近 5 日" in reason for reason in result.reasons)
+    assert not any("20 日" in reason for reason in result.reasons)
+    assert any("阶段趋势" in reason for reason in result.reasons)
+
+
 def test_leader_scoring_classifies_leader_and_follower():
     provider = FixtureProvider()
     sector_members = ["000001", "000002"]
@@ -46,6 +54,20 @@ def test_leader_scoring_rejects_missing_or_empty_sector_data():
     assert short_history.score == 0
     assert short_history.leader_type == LeaderType.FOLLOWER
     assert any("历史数据不足" in reason for reason in short_history.reasons)
+
+
+def test_leader_scoring_requires_two_valid_comparable_members():
+    provider = FixtureProvider()
+
+    missing_peer = score_leader("000001", ["000001", "999999"], provider)
+    no_peer = score_leader("000001", ["000001"], provider)
+
+    assert missing_peer.score == 0
+    assert missing_peer.leader_type == LeaderType.FOLLOWER
+    assert any("可比成员不足" in reason for reason in missing_peer.reasons)
+    assert no_peer.score == 0
+    assert no_peer.leader_type == LeaderType.FOLLOWER
+    assert any("可比成员不足" in reason for reason in no_peer.reasons)
 
 
 def test_leader_scoring_can_classify_fixture_member_as_near_leader():

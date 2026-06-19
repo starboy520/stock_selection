@@ -22,9 +22,10 @@ def score_sector(sector: str, returns: list[float]) -> ScoreResult:
     else:
         reasons.append(f"{sector} 近 5 日表现偏弱")
 
+    trend_label = "20 日趋势" if len(returns) >= 20 else "阶段趋势"
     if trend_return > 0:
-        reasons.append(f"{sector} 20 日趋势向上")
+        reasons.append(f"{sector} {trend_label}向上")
     else:
-        reasons.append(f"{sector} 20 日趋势偏弱")
+        reasons.append(f"{sector} {trend_label}偏弱")
 
     return ScoreResult(score=score, reasons=reasons)
