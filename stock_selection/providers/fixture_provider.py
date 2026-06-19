@@ -3,6 +3,7 @@ from __future__ import annotations
 from stock_selection.models import DailyBar, NewsItem, Stock
 from stock_selection.providers.fixture_data import (
     FIXTURE_NEWS,
+    FIXTURE_SECTOR_RETURN_DATES,
     FIXTURE_SECTOR_RETURNS,
     FIXTURE_SECTORS,
     FIXTURE_STOCKS,
@@ -48,10 +49,29 @@ class FixtureProvider:
     def get_sector_membership(self) -> dict[str, str]:
         return dict(FIXTURE_SECTORS)
 
-    def get_sector_returns(self, lookback_days: int) -> dict[str, list[float]]:
+    def get_sector_returns(
+        self,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> dict[str, list[float]]:
+        sector_returns = FIXTURE_SECTOR_RETURNS
+        if as_of is not None:
+            matching_indexes = [
+                index
+                for index, return_date in enumerate(FIXTURE_SECTOR_RETURN_DATES)
+                if return_date == as_of
+            ]
+            if not matching_indexes:
+                return {}
+            end = matching_indexes[-1] + 1
+            sector_returns = {
+                sector: returns[:end]
+                for sector, returns in FIXTURE_SECTOR_RETURNS.items()
+            }
+
         return {
             sector: returns[-lookback_days:]
-            for sector, returns in FIXTURE_SECTOR_RETURNS.items()
+            for sector, returns in sector_returns.items()
         }
 
     def get_news(self, date: str) -> list[NewsItem]:

@@ -19,7 +19,7 @@ def run_selection(
 ) -> list[Candidate]:
     universe = build_universe(config, provider, as_of=date)
     membership = provider.get_sector_membership()
-    sector_returns = provider.get_sector_returns(config.windows.trend_days)
+    sector_returns = provider.get_sector_returns(config.windows.trend_days, as_of=date)
     news = (
         provider.get_news(date)
         if config.sentiment.enabled and config.sentiment.mode != "off"

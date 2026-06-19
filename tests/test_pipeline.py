@@ -21,8 +21,12 @@ class MissingSectorDataProvider(FixtureProvider):
         del membership["000002"]
         return membership
 
-    def get_sector_returns(self, lookback_days: int) -> dict[str, list[float]]:
-        sector_returns = super().get_sector_returns(lookback_days)
+    def get_sector_returns(
+        self,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> dict[str, list[float]]:
+        sector_returns = super().get_sector_returns(lookback_days, as_of=as_of)
         del sector_returns["机器人"]
         return sector_returns
 
@@ -65,6 +69,20 @@ def test_fixture_provider_slices_bars_ending_on_requested_date():
 
     assert len(bars) == 5
     assert bars[-1].date == "2026-06-17"
+
+
+def test_fixture_provider_slices_sector_returns_ending_on_requested_date():
+    provider = FixtureProvider()
+
+    latest_returns = provider.get_sector_returns(lookback_days=5)["被动元件"]
+    prior_returns = provider.get_sector_returns(
+        lookback_days=5,
+        as_of="2026-06-17",
+    )["被动元件"]
+
+    assert len(prior_returns) == 5
+    assert prior_returns != latest_returns
+    assert prior_returns == provider.get_sector_returns(lookback_days=20)["被动元件"][-6:-1]
 
 
 def test_run_selection_uses_requested_date_for_market_snapshot():

@@ -20,7 +20,11 @@ class DataProvider(Protocol):
     def get_sector_membership(self) -> dict[str, str]:
         ...
 
-    def get_sector_returns(self, lookback_days: int) -> dict[str, list[float]]:
+    def get_sector_returns(
+        self,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> dict[str, list[float]]:
         ...
 
     def get_news(self, date: str) -> list[NewsItem]:

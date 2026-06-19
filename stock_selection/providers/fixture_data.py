@@ -5,13 +5,16 @@ from datetime import date, timedelta
 from stock_selection.models import Board, DailyBar, NewsItem, Stock
 
 
+FIXTURE_START_DATE = date(2026, 4, 19)
+
+
 def make_bars(
     start: float,
     step: float,
     days: int = 61,
     amount: float = 2_000_000_000,
 ) -> list[DailyBar]:
-    start_date = date(2026, 4, 19)
+    start_date = FIXTURE_START_DATE
 
     return [
         DailyBar(
@@ -137,6 +140,11 @@ FIXTURE_SECTOR_RETURNS = {
         0.009,
     ],
 }
+
+FIXTURE_SECTOR_RETURN_DATES = [
+    (date(2026, 5, 30) + timedelta(days=index)).isoformat()
+    for index in range(20)
+]
 
 FIXTURE_NEWS = [
     NewsItem(
