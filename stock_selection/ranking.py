@@ -20,18 +20,26 @@ def run_selection(
     universe = build_universe(config, provider)
     membership = provider.get_sector_membership()
     sector_returns = provider.get_sector_returns(config.windows.trend_days)
-    news = provider.get_news(date)
+    news = (
+        provider.get_news(date)
+        if config.sentiment.enabled and config.sentiment.mode != "off"
+        else []
+    )
     sentiment_provider = KeywordSentimentProvider(config.sentiment)
     weights = config.normalized_weights()
 
     sector_members: dict[str, list[str]] = {}
     for stock in universe:
-        sector = membership[stock.symbol]
+        sector = membership.get(stock.symbol)
+        if sector is None:
+            continue
         sector_members.setdefault(sector, []).append(stock.symbol)
 
     candidates: list[Candidate] = []
     for stock in universe:
-        sector = membership[stock.symbol]
+        sector = membership.get(stock.symbol)
+        if sector is None or sector not in sector_returns:
+            continue
         bars = provider.get_daily_bars(stock.symbol, config.windows.context_days)
 
         sector_result = score_sector(sector, sector_returns[sector])

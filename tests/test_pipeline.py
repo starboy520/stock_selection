@@ -1,7 +1,26 @@
+from dataclasses import replace
+
 from stock_selection.config import load_config
 from stock_selection.models import LeaderType
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
+
+
+class RaisingNewsProvider(FixtureProvider):
+    def get_news(self, date: str):
+        raise AssertionError("news should not be fetched when sentiment is disabled")
+
+
+class MissingSectorDataProvider(FixtureProvider):
+    def get_sector_membership(self) -> dict[str, str]:
+        membership = super().get_sector_membership()
+        del membership["000002"]
+        return membership
+
+    def get_sector_returns(self, lookback_days: int) -> dict[str, list[float]]:
+        sector_returns = super().get_sector_returns(lookback_days)
+        del sector_returns["机器人"]
+        return sector_returns
 
 
 def test_fixture_provider_returns_required_data():
@@ -53,3 +72,34 @@ def test_run_selection_returns_ranked_candidates_with_reasons_and_watch_plan():
         candidate.stock.symbol not in {"688001", "430001", "000003", "000004"}
         for candidate in candidates
     )
+
+
+def test_run_selection_does_not_fetch_news_when_sentiment_is_disabled():
+    config = load_config("config.yaml")
+    config = replace(config, sentiment=replace(config.sentiment, enabled=False))
+
+    candidates = run_selection(config, RaisingNewsProvider(), date="2026-06-18")
+
+    assert candidates
+    assert all(candidate.sentiment_score == 0 for candidate in candidates)
+    assert all(
+        any("情绪模块关闭" in reason for reason in candidate.reasons)
+        for candidate in candidates
+    )
+
+
+def test_run_selection_skips_stocks_with_missing_sector_data():
+    config = load_config("config.yaml")
+
+    candidates = run_selection(config, MissingSectorDataProvider(), date="2026-06-18")
+
+    assert [candidate.stock.symbol for candidate in candidates] == ["000001"]
+
+
+def test_run_selection_limits_candidates_to_top_n():
+    config = load_config("config.yaml")
+    config = replace(config, output=replace(config.output, top_n=1))
+
+    candidates = run_selection(config, FixtureProvider(), date="2026-06-18")
+
+    assert len(candidates) == 1
