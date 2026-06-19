@@ -9,6 +9,17 @@ from stock_selection.sentiment.keyword_provider import KeywordSentimentProvider
 from stock_selection.trend import score_trend
 
 
+class FiveBarProvider:
+    def __init__(self) -> None:
+        self._bars = {
+            "000001": make_bars(start=10, step=0.2, days=5, amount=3_000_000_000),
+            "000002": make_bars(start=8, step=0.1, days=5, amount=1_000_000_000),
+        }
+
+    def get_daily_bars(self, symbol: str, lookback_days: int) -> list[DailyBar]:
+        return self._bars.get(symbol, [])[-lookback_days:]
+
+
 def test_sector_scoring_rewards_recent_strength():
     provider = FixtureProvider()
 
@@ -68,6 +79,14 @@ def test_leader_scoring_requires_two_valid_comparable_members():
     assert no_peer.score == 0
     assert no_peer.leader_type == LeaderType.FOLLOWER
     assert any("可比成员不足" in reason for reason in no_peer.reasons)
+
+
+def test_leader_scoring_requires_six_bars_for_true_five_day_return():
+    result = score_leader("000001", ["000001", "000002"], FiveBarProvider())
+
+    assert result.score == 0
+    assert result.leader_type == LeaderType.FOLLOWER
+    assert any("历史数据不足" in reason for reason in result.reasons)
 
 
 def test_leader_scoring_can_classify_fixture_member_as_near_leader():

@@ -4,10 +4,10 @@ from stock_selection.models import LeaderResult, LeaderType
 from stock_selection.providers.base import DataProvider
 
 
-def _five_day_return(symbol: str, provider: DataProvider) -> float:
-    bars = provider.get_daily_bars(symbol, 6)
-    if len(bars) < 2 or bars[0].close == 0:
-        return 0.0
+def _period_return(symbol: str, provider: DataProvider, days: int) -> float | None:
+    bars = provider.get_daily_bars(symbol, days + 1)
+    if len(bars) < days + 1 or bars[0].close == 0:
+        return None
     return bars[-1].close / bars[0].close - 1
 
 
@@ -34,12 +34,16 @@ def _follower_with_reason(reason: str) -> LeaderResult:
 
 
 def _member_metrics(symbol: str, provider: DataProvider) -> dict[str, float] | None:
-    bars = provider.get_daily_bars(symbol, 5)
-    if len(bars) < 5:
+    bars = provider.get_daily_bars(symbol, 6)
+    if len(bars) < 6:
+        return None
+
+    five_day_return = _period_return(symbol, provider, days=5)
+    if five_day_return is None:
         return None
 
     return {
-        "return": _five_day_return(symbol, provider),
+        "return": five_day_return,
         "amount": bars[-1].amount,
     }
 
