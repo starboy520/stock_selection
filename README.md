@@ -46,7 +46,13 @@ stock-select run --date 2026-06-18 --provider fixture --output table --sentiment
 
 ```bash
 python3 -m pip install -e ".[akshare]"
-stock-select run --date 2026-06-18 --provider akshare --output table
+stock-select run --date 2026-06-18 --provider akshare --output table --max-stocks 100 --allow-missing-sector --diagnostics
 ```
 
-`akshare` provider 目前提供股票列表、日线、东方财富行业板块成员和板块历史涨跌幅。新闻情绪仍是可插拔模块，真实新闻源后续可以继续接入。
+`akshare` provider 目前提供股票列表、日线、东方财富行业板块成员和板块历史涨跌幅。它会默认把原始接口结果缓存到 `.cache/stock_selection/akshare`，避免重复请求。可以用 `--cache-dir` 指定缓存目录：
+
+```bash
+stock-select run --date 2026-06-18 --provider akshare --cache-dir .cache/stock_selection/akshare --max-stocks 100 --allow-missing-sector --diagnostics
+```
+
+`--max-stocks` 用于首次小规模冒烟试跑；确认数据源稳定后可以去掉，让工具扫描完整股票池。`--allow-missing-sector` 用于板块接口暂时不可用时，先按真实 K 线做趋势候选降级输出。`--diagnostics` 会输出数据质量摘要，包括股票数量、K 线请求数、板块数量、板块成员映射数量和板块收益数量。新闻情绪仍是可插拔模块，真实新闻源后续可以继续接入。

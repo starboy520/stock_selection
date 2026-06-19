@@ -162,6 +162,33 @@ def test_run_selection_skips_stocks_with_missing_sector_data():
     assert [candidate.stock.symbol for candidate in candidates] == ["000001"]
 
 
+def test_run_selection_can_fallback_when_all_sector_data_is_missing():
+    class NoSectorProvider(FixtureProvider):
+        def get_sector_membership(self) -> dict[str, str]:
+            return {}
+
+        def get_sector_returns(
+            self,
+            lookback_days: int,
+            as_of: str | None = None,
+        ) -> dict[str, list[float]]:
+            return {}
+
+    config = load_config("config.yaml")
+
+    candidates = run_selection(
+        config,
+        NoSectorProvider(),
+        date="2026-06-18",
+        allow_missing_sector=True,
+    )
+
+    assert candidates
+    assert candidates[0].sector == "未分板块"
+    assert candidates[0].sector_score == 0
+    assert any("板块数据缺失" in reason for reason in candidates[0].reasons)
+
+
 def test_run_selection_limits_candidates_to_top_n():
     config = load_config("config.yaml")
     config = replace(config, output=replace(config.output, top_n=1))

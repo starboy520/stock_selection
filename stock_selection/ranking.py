@@ -3,7 +3,7 @@ from __future__ import annotations
 from stock_selection.config import AppConfig
 from stock_selection.filters import score_risk
 from stock_selection.leaders import score_leader
-from stock_selection.models import Candidate
+from stock_selection.models import Candidate, LeaderResult, LeaderType, ScoreResult
 from stock_selection.providers.base import DataProvider
 from stock_selection.sectors import score_sector
 from stock_selection.sentiment.keyword_provider import KeywordSentimentProvider
@@ -16,6 +16,7 @@ def run_selection(
     config: AppConfig,
     provider: DataProvider,
     date: str,
+    allow_missing_sector: bool = False,
 ) -> list[Candidate]:
     universe = build_universe(config, provider, as_of=date)
     membership = provider.get_sector_membership()
@@ -31,28 +32,45 @@ def run_selection(
     sector_members: dict[str, list[str]] = {}
     for stock in universe:
         sector = membership.get(stock.symbol)
-        if sector is None:
+        if sector is None and not allow_missing_sector:
             continue
+        if sector is None:
+            sector = "未分板块"
         sector_members.setdefault(sector, []).append(stock.symbol)
 
     candidates: list[Candidate] = []
     for stock in universe:
         sector = membership.get(stock.symbol)
-        if sector is None or sector not in sector_returns:
+        missing_sector = sector is None or sector not in sector_returns
+        if missing_sector and not allow_missing_sector:
             continue
+        if sector is None:
+            sector = "未分板块"
         bars = provider.get_daily_bars(
             stock.symbol,
             config.windows.context_days,
             as_of=date,
         )
 
-        sector_result = score_sector(sector, sector_returns[sector])
+        sector_result = (
+            ScoreResult(score=0, reasons=["板块数据缺失，按趋势候选降级评估"])
+            if missing_sector
+            else score_sector(sector, sector_returns[sector])
+        )
         trend_result = score_trend(bars)
-        leader_result = score_leader(
-            stock.symbol,
-            sector_members[sector],
-            provider,
-            as_of=date,
+        leader_result = (
+            LeaderResult(
+                score=0,
+                leader_type=LeaderType.FOLLOWER,
+                reasons=["板块数据缺失，无法判断龙头"],
+            )
+            if missing_sector
+            else score_leader(
+                stock.symbol,
+                sector_members[sector],
+                provider,
+                as_of=date,
+            )
         )
         sentiment_result = sentiment_provider.score(sector, news, date)
         risk_result = score_risk(bars)

@@ -2,7 +2,7 @@ import json
 import subprocess
 import sys
 
-from stock_selection.cli import main
+from stock_selection.cli import _render_diagnostics, main
 
 
 def test_cli_table_output(capsys):
@@ -129,10 +129,97 @@ def test_cli_rejects_invalid_date_without_traceback(capsys):
     assert "Traceback" not in captured.err
 
 
-def test_cli_reports_missing_akshare_dependency_without_traceback(capsys):
+def test_cli_reports_missing_akshare_dependency_without_traceback(monkeypatch, capsys):
+    import stock_selection.cli as cli
+
+    def raise_missing_dependency(name, cache_dir, max_stocks):
+        raise RuntimeError(
+            'AkShare provider requires optional dependency: python3 -m pip install -e ".[akshare]"'
+        )
+
+    monkeypatch.setattr(cli, "_build_provider", raise_missing_dependency)
+
     exit_code = main(["run", "--date", "2026-06-18", "--provider", "akshare"])
 
     captured = capsys.readouterr()
     assert exit_code == 2
     assert "akshare" in captured.err.lower()
+    assert "Traceback" not in captured.err
+
+
+def test_cli_can_print_provider_diagnostics(capsys):
+    exit_code = main(
+        [
+            "run",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--diagnostics",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "数据诊断" in captured.out
+    assert "候选数量" in captured.out
+
+
+def test_cli_accepts_allow_missing_sector(capsys):
+    exit_code = main(
+        [
+            "run",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--allow-missing-sector",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "综合分" in captured.out
+
+
+def test_cli_diagnostics_deduplicates_and_limits_warnings():
+    class Diagnostics:
+        def report(self):
+            return {
+                "stocks_loaded": 1,
+                "daily_bar_requests": 1,
+                "daily_bar_rows": 0,
+                "sector_count": 0,
+                "sector_membership_count": 0,
+                "sector_return_count": 0,
+                "warnings": ["重复"] * 10 + [f"警告{i}" for i in range(10)],
+            }
+
+    class Provider:
+        diagnostics = Diagnostics()
+
+    output = _render_diagnostics(Provider(), candidate_count=0)
+
+    assert output.count("重复") == 1
+    assert "另有" in output
+
+
+def test_cli_reports_provider_runtime_error_without_traceback(monkeypatch, capsys):
+    class BrokenProvider:
+        def get_stocks(self):
+            raise RuntimeError("AkShare request failed: connection reset")
+
+    import stock_selection.cli as cli
+
+    monkeypatch.setattr(
+        cli,
+        "_build_provider",
+        lambda name, cache_dir, max_stocks: BrokenProvider(),
+    )
+
+    exit_code = main(["run", "--date", "2026-06-18", "--provider", "akshare"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "AkShare request failed" in captured.err
     assert "Traceback" not in captured.err
