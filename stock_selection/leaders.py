@@ -32,13 +32,28 @@ def _leader_type(score: float) -> LeaderType:
     return LeaderType.FOLLOWER
 
 
+def _follower_with_reason(reason: str) -> LeaderResult:
+    return LeaderResult(
+        score=0,
+        leader_type=LeaderType.FOLLOWER,
+        reasons=[reason],
+    )
+
+
 def score_leader(
     symbol: str,
     sector_members: list[str],
     provider: DataProvider,
 ) -> LeaderResult:
+    if not sector_members:
+        return _follower_with_reason("板块成员数据不足，无法判断龙头")
+
     if symbol not in sector_members:
-        sector_members = [*sector_members, symbol]
+        return _follower_with_reason(f"{symbol} 不在板块成员中，龙头数据不足")
+
+    symbol_bars = provider.get_daily_bars(symbol, 5)
+    if len(symbol_bars) < 5:
+        return _follower_with_reason(f"{symbol} 历史数据不足，无法判断龙头")
 
     metrics = {
         member: {
