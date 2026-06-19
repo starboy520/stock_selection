@@ -42,7 +42,8 @@ def test_run_selection_returns_ranked_candidates_with_reasons_and_watch_plan():
     candidates = run_selection(config, provider, date="2026-06-18")
 
     assert candidates
-    assert candidates[0].composite_score >= candidates[-1].composite_score
+    scores = [candidate.composite_score for candidate in candidates]
+    assert scores == sorted(scores, reverse=True)
     assert candidates[0].stock.symbol == "000001"
     assert candidates[0].leader_type.value in {"龙头", "准龙头", "跟随股"}
     assert candidates[0].reasons
