@@ -14,9 +14,24 @@
 ## Quick Start
 
 ```bash
+python3 -m venv .venv
+source .venv/bin/activate
 python3 -m pip install -e ".[dev]"
 pytest -v
 stock-select run --date 2026-06-18 --provider fixture --output table
+```
+
+如果当前机器没有安装 `python3-venv`，可以先使用受管 Python 的本地开发安装方式：
+
+```bash
+PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install -e ".[dev]"
+pytest -v
+stock-select run --date 2026-06-18 --provider fixture --output table
+```
+
+常用输出格式：
+
+```bash
 stock-select run --date 2026-06-18 --provider fixture --output json
 stock-select run --date 2026-06-18 --provider fixture --output csv
 stock-select run --date 2026-06-18 --provider fixture --output table --top 1
