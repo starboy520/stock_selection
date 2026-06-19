@@ -63,7 +63,18 @@ def _build_parser() -> argparse.ArgumentParser:
         default="table",
         choices=["table", "csv", "json"],
     )
-    run_parser.add_argument("--top", type=int)
+    run_parser.add_argument("--top", type=_positive_int)
     run_parser.add_argument("--sentiment", choices=["off", "keyword"])
 
     return parser
+
+
+def _positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("--top must be at least 1")
+    return parsed
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
