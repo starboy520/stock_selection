@@ -1,9 +1,11 @@
+import json
 from dataclasses import replace
 
 from stock_selection.config import load_config
 from stock_selection.models import LeaderType
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
+from stock_selection.report import render_csv, render_json, render_table
 
 
 class RaisingNewsProvider(FixtureProvider):
@@ -103,3 +105,21 @@ def test_run_selection_limits_candidates_to_top_n():
     candidates = run_selection(config, FixtureProvider(), date="2026-06-18")
 
     assert len(candidates) == 1
+
+
+def test_report_outputs_include_scores_reasons_and_watch_plan():
+    config = load_config("config.yaml")
+    provider = FixtureProvider()
+    candidates = run_selection(config, provider, date="2026-06-18")
+
+    table = render_table(candidates)
+    csv_output = render_csv(candidates)
+    json_output = render_json(candidates)
+
+    assert "综合分" in table
+    assert "龙头类型" in table
+    assert "观察计划" in table
+    assert "买入" not in table and "卖出" not in table and "目标价" not in table
+    assert "symbol,name,sector,composite_score" in csv_output
+    parsed = json.loads(json_output)
+    assert parsed[0]["watch_plan"]["observation_conditions"]

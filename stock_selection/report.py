@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import csv
+import io
+import json
+from typing import Any
+
+from stock_selection.models import Candidate
+
+
+CSV_FIELDS = [
+    "symbol",
+    "name",
+    "sector",
+    "composite_score",
+    "sector_score",
+    "trend_score",
+    "leader_score",
+    "leader_type",
+    "sentiment_score",
+    "risk_score",
+    "reasons",
+    "risk_notes",
+    "observation_conditions",
+    "invalidation_conditions",
+]
+
+
+def render_table(candidates: list[Candidate]) -> str:
+    lines = [
+        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 风险分"
+    ]
+
+    for rank, candidate in enumerate(candidates, start=1):
+        lines.append(
+            " ".join(
+                [
+                    str(rank),
+                    candidate.stock.symbol,
+                    candidate.stock.name,
+                    candidate.sector,
+                    _score(candidate.composite_score),
+                    _score(candidate.sector_score),
+                    _score(candidate.trend_score),
+                    _score(candidate.leader_score),
+                    candidate.leader_type.value,
+                    _score(candidate.sentiment_score),
+                    _score(candidate.risk_score),
+                ]
+            )
+        )
+        lines.append(f"理由：{_join_items(candidate.reasons)}")
+        if candidate.risk_notes:
+            lines.append(f"风险提示：{_join_items(candidate.risk_notes)}")
+        lines.append(
+            f"观察计划：{_join_items(candidate.watch_plan.observation_conditions)}"
+        )
+        lines.append(f"风险线：{_join_items(candidate.watch_plan.risk_lines)}")
+        lines.append(
+            f"失效条件：{_join_items(candidate.watch_plan.invalidation_conditions)}"
+        )
+
+    return "\n".join(lines)
+
+
+def render_csv(candidates: list[Candidate]) -> str:
+    output = io.StringIO()
+    writer = csv.DictWriter(output, fieldnames=CSV_FIELDS)
+    writer.writeheader()
+    writer.writerows(_candidate_csv_row(candidate) for candidate in candidates)
+    return output.getvalue()
+
+
+def render_json(candidates: list[Candidate]) -> str:
+    return json.dumps(
+        [_candidate_json(candidate) for candidate in candidates],
+        ensure_ascii=False,
+        indent=2,
+    )
+
+
+def _candidate_csv_row(candidate: Candidate) -> dict[str, Any]:
+    return {
+        "symbol": candidate.stock.symbol,
+        "name": candidate.stock.name,
+        "sector": candidate.sector,
+        "composite_score": candidate.composite_score,
+        "sector_score": candidate.sector_score,
+        "trend_score": candidate.trend_score,
+        "leader_score": candidate.leader_score,
+        "leader_type": candidate.leader_type.value,
+        "sentiment_score": candidate.sentiment_score,
+        "risk_score": candidate.risk_score,
+        "reasons": _join_items(candidate.reasons),
+        "risk_notes": _join_items(candidate.risk_notes),
+        "observation_conditions": _join_items(
+            candidate.watch_plan.observation_conditions
+        ),
+        "invalidation_conditions": _join_items(
+            candidate.watch_plan.invalidation_conditions
+        ),
+    }
+
+
+def _candidate_json(candidate: Candidate) -> dict[str, Any]:
+    return {
+        "symbol": candidate.stock.symbol,
+        "name": candidate.stock.name,
+        "sector": candidate.sector,
+        "composite_score": candidate.composite_score,
+        "sector_score": candidate.sector_score,
+        "trend_score": candidate.trend_score,
+        "leader_score": candidate.leader_score,
+        "leader_type": candidate.leader_type.value,
+        "sentiment_score": candidate.sentiment_score,
+        "risk_score": candidate.risk_score,
+        "reasons": candidate.reasons,
+        "risk_notes": candidate.risk_notes,
+        "watch_plan": {
+            "observation_conditions": candidate.watch_plan.observation_conditions,
+            "risk_lines": candidate.watch_plan.risk_lines,
+            "invalidation_conditions": candidate.watch_plan.invalidation_conditions,
+        },
+    }
+
+
+def _join_items(items: list[str]) -> str:
+    return "；".join(items)
+
+
+def _score(value: float) -> str:
+    return f"{value:.2f}".rstrip("0").rstrip(".")
