@@ -11,8 +11,16 @@
 - 风险过滤
 - 观察计划和候选失效条件
 
-运行示例：
+## Quick Start
 
 ```bash
+python3 -m pip install -e ".[dev]"
+pytest -v
 stock-select run --date 2026-06-18 --provider fixture --output table
+stock-select run --date 2026-06-18 --provider fixture --output json
+stock-select run --date 2026-06-18 --provider fixture --output csv
+stock-select run --date 2026-06-18 --provider fixture --output table --top 1
+stock-select run --date 2026-06-18 --provider fixture --output table --sentiment off
 ```
+
+The first implementation uses the deterministic `fixture` provider. Real market-data providers are not implemented yet; they can be added behind the provider interface without changing the scoring pipeline.
