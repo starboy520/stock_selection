@@ -8,11 +8,11 @@ def test_watch_plan_contains_observation_and_invalidation_conditions():
     bars = provider.get_daily_bars("000001", 60)
 
     plan = generate_watch_plan(
-        bars=bars,
-        sector_rank_limit=30,
-        leader_type=LeaderType.LEADER,
-        trend=ScoreResult(score=90, reasons=["股价站上 20 日均线"]),
-        risk=ScoreResult(score=90, risk_notes=[]),
+        bars,
+        30,
+        LeaderType.LEADER,
+        ScoreResult(score=90, reasons=["股价站上 20 日均线"]),
+        ScoreResult(score=90, risk_notes=[]),
     )
 
     assert any("突破" in item for item in plan.observation_conditions)

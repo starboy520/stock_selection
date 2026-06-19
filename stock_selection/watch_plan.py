@@ -4,7 +4,6 @@ from stock_selection.models import DailyBar, LeaderType, ScoreResult, WatchPlan
 
 
 def generate_watch_plan(
-    *,
     bars: list[DailyBar],
     sector_rank_limit: int,
     leader_type: LeaderType,
