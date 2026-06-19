@@ -9,7 +9,12 @@ class DataProvider(Protocol):
     def get_stocks(self) -> list[Stock]:
         ...
 
-    def get_daily_bars(self, symbol: str, lookback_days: int) -> list[DailyBar]:
+    def get_daily_bars(
+        self,
+        symbol: str,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> list[DailyBar]:
         ...
 
     def get_sector_membership(self) -> dict[str, str]:

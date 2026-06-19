@@ -9,6 +9,7 @@ def generate_watch_plan(
     leader_type: LeaderType,
     trend: ScoreResult,
     risk: ScoreResult,
+    leader_reasons: list[str] | None = None,
 ) -> WatchPlan:
     if not bars:
         raise ValueError("bars must not be empty")
@@ -31,12 +32,17 @@ def generate_watch_plan(
         f"跌破候选日低点 {low_candidate_day:.2f} 时，候选逻辑转弱",
         f"跌破 20 日均线 {ma20:.2f} 时，趋势确认失败",
     ]
-    invalidation_conditions = [
-        f"所属板块强度跌出前 {sector_rank_limit}%",
-        "板块龙头明显走弱，后排股票不再跟涨",
-        "情绪利好出现后，价格和成交量不再确认",
-        *risk.risk_notes,
-    ]
+    invalidation_conditions = [f"所属板块强度跌出前 {sector_rank_limit}%"]
+    if leader_reasons and any("无法判断龙头" in reason for reason in leader_reasons):
+        invalidation_conditions.append("板块可比成员数据恢复后，仍无法体现相对强度")
+    else:
+        invalidation_conditions.append("板块龙头明显走弱，后排股票不再跟涨")
+    invalidation_conditions.extend(
+        [
+            "情绪利好出现后，价格和成交量不再确认",
+            *risk.risk_notes,
+        ]
+    )
 
     return WatchPlan(
         observation_conditions=observation_conditions,

@@ -58,6 +58,27 @@ def test_fixture_provider_slices_lookback_windows_from_latest_data():
     assert len(sector_returns["被动元件"]) == 20
 
 
+def test_fixture_provider_slices_bars_ending_on_requested_date():
+    provider = FixtureProvider()
+
+    bars = provider.get_daily_bars("000001", lookback_days=5, as_of="2026-06-17")
+
+    assert len(bars) == 5
+    assert bars[-1].date == "2026-06-17"
+
+
+def test_run_selection_uses_requested_date_for_market_snapshot():
+    config = load_config("config.yaml")
+    provider = FixtureProvider()
+
+    latest = run_selection(config, provider, date="2026-06-18")
+    prior = run_selection(config, provider, date="2026-06-17")
+
+    latest_first_line = latest[0].watch_plan.risk_lines[0]
+    prior_first_line = prior[0].watch_plan.risk_lines[0]
+    assert latest_first_line != prior_first_line
+
+
 def test_run_selection_returns_ranked_candidates_with_reasons_and_watch_plan():
     config = load_config("config.yaml")
     provider = FixtureProvider()
@@ -124,11 +145,13 @@ def test_report_outputs_include_scores_reasons_and_watch_plan():
     assert all(term not in table for term in ["买入", "卖出", "目标价"])
     assert all(term not in csv_output for term in ["买入", "卖出", "目标价"])
     assert all(term not in json_output for term in ["买入", "卖出", "目标价"])
-    assert "symbol,name,sector,composite_score" in csv_output
+    assert "rank,symbol,name,sector,composite_score" in csv_output
     csv_rows = list(csv.DictReader(StringIO(csv_output)))
     assert csv_rows[0]["risk_lines"]
     parsed = json.loads(json_output)
     watch_plan = parsed[0]["watch_plan"]
+    assert parsed[0]["rank"] == 1
+    assert csv_rows[0]["rank"] == "1"
     assert watch_plan["observation_conditions"]
     assert watch_plan["risk_lines"]
     assert watch_plan["invalidation_conditions"]

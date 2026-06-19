@@ -8,7 +8,7 @@ from stock_selection.providers.base import DataProvider
 def build_universe(
     config: AppConfig,
     provider: DataProvider,
-    min_amount: float = 500_000_000,
+    as_of: str | None = None,
 ) -> list[Stock]:
     include_boards = set(config.universe.include_boards)
     exclude_boards = set(config.universe.exclude_boards)
@@ -23,11 +23,13 @@ def build_universe(
             continue
 
         bars = provider.get_daily_bars(
-            stock.symbol, lookback_days=config.windows.context_days
+            stock.symbol,
+            lookback_days=config.windows.context_days,
+            as_of=as_of,
         )
         if len(bars) < config.windows.context_days:
             continue
-        if bars[-1].amount < min_amount:
+        if bars[-1].amount < config.universe.min_amount:
             continue
 
         result.append(stock)

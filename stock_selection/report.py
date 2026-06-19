@@ -9,6 +9,7 @@ from stock_selection.models import Candidate
 
 
 CSV_FIELDS = [
+    "rank",
     "symbol",
     "name",
     "sector",
@@ -68,20 +69,27 @@ def render_csv(candidates: list[Candidate]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=CSV_FIELDS)
     writer.writeheader()
-    writer.writerows(_candidate_csv_row(candidate) for candidate in candidates)
+    writer.writerows(
+        _candidate_csv_row(rank, candidate)
+        for rank, candidate in enumerate(candidates, start=1)
+    )
     return output.getvalue()
 
 
 def render_json(candidates: list[Candidate]) -> str:
     return json.dumps(
-        [_candidate_json(candidate) for candidate in candidates],
+        [
+            _candidate_json(rank, candidate)
+            for rank, candidate in enumerate(candidates, start=1)
+        ],
         ensure_ascii=False,
         indent=2,
     )
 
 
-def _candidate_csv_row(candidate: Candidate) -> dict[str, Any]:
+def _candidate_csv_row(rank: int, candidate: Candidate) -> dict[str, Any]:
     return {
+        "rank": rank,
         "symbol": candidate.stock.symbol,
         "name": candidate.stock.name,
         "sector": candidate.sector,
@@ -104,8 +112,9 @@ def _candidate_csv_row(candidate: Candidate) -> dict[str, Any]:
     }
 
 
-def _candidate_json(candidate: Candidate) -> dict[str, Any]:
+def _candidate_json(rank: int, candidate: Candidate) -> dict[str, Any]:
     return {
+        "rank": rank,
         "symbol": candidate.stock.symbol,
         "name": candidate.stock.name,
         "sector": candidate.sector,

@@ -10,6 +10,7 @@ def test_load_default_config():
 
     assert config.universe.include_boards == ["main", "gem"]
     assert config.universe.exclude_boards == ["star", "bse"]
+    assert config.universe.min_amount == 500_000_000
     assert config.scoring.sector_weight == 30
     assert config.scoring.trend_weight == 35
     assert config.scoring.leader_weight == 10
@@ -24,6 +25,7 @@ def test_parse_config_builds_app_config_from_raw_dict():
             "universe": {
                 "include_boards": ["main", "gem"],
                 "exclude_boards": ["star", "bse"],
+                "min_amount": 500_000_000,
             },
             "data": {
                 "provider": "fixture",
@@ -80,6 +82,7 @@ def test_normalized_weights_with_sentiment_disabled(tmp_path):
 universe:
   include_boards: ["main", "gem"]
   exclude_boards: ["star", "bse"]
+  min_amount: 500000000
 data:
   provider: "fixture"
   cache_dir: ".cache/stock_selection"
@@ -124,6 +127,7 @@ def test_normalized_weights_raises_when_weights_do_not_total_100():
             "universe": {
                 "include_boards": ["main", "gem"],
                 "exclude_boards": ["star", "bse"],
+                "min_amount": 500_000_000,
             },
             "data": {
                 "provider": "fixture",

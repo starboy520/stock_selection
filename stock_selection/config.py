@@ -11,6 +11,7 @@ import yaml
 class UniverseConfig:
     include_boards: list[str]
     exclude_boards: list[str]
+    min_amount: float
 
 
 @dataclass(frozen=True)

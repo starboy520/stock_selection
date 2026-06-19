@@ -100,3 +100,30 @@ def test_cli_sentiment_off_exits_successfully(capsys):
     captured = capsys.readouterr()
     assert exit_code == 0
     assert "综合分" in captured.out
+
+
+def test_cli_reports_missing_config_without_traceback(capsys):
+    exit_code = main(
+        [
+            "run",
+            "--date",
+            "2026-06-18",
+            "--config",
+            "missing-config.yaml",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "error:" in captured.err
+    assert "missing-config.yaml" in captured.err
+    assert "Traceback" not in captured.err
+
+
+def test_cli_rejects_invalid_date_without_traceback(capsys):
+    exit_code = main(["run", "--date", "2026/06/18"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "YYYY-MM-DD" in captured.err
+    assert "Traceback" not in captured.err

@@ -1,6 +1,7 @@
 universe:
   include_boards: ["main", "gem"]
   exclude_boards: ["star", "bse"]
+  min_amount: 500000000
 
 data:
   provider: "fixture"

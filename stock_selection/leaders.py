@@ -4,8 +4,13 @@ from stock_selection.models import LeaderResult, LeaderType
 from stock_selection.providers.base import DataProvider
 
 
-def _period_return(symbol: str, provider: DataProvider, days: int) -> float | None:
-    bars = provider.get_daily_bars(symbol, days + 1)
+def _period_return(
+    symbol: str,
+    provider: DataProvider,
+    days: int,
+    as_of: str | None = None,
+) -> float | None:
+    bars = provider.get_daily_bars(symbol, days + 1, as_of=as_of)
     if len(bars) < days + 1 or bars[0].close == 0:
         return None
     return bars[-1].close / bars[0].close - 1
@@ -33,12 +38,16 @@ def _follower_with_reason(reason: str) -> LeaderResult:
     )
 
 
-def _member_metrics(symbol: str, provider: DataProvider) -> dict[str, float] | None:
-    bars = provider.get_daily_bars(symbol, 6)
+def _member_metrics(
+    symbol: str,
+    provider: DataProvider,
+    as_of: str | None = None,
+) -> dict[str, float] | None:
+    bars = provider.get_daily_bars(symbol, 6, as_of=as_of)
     if len(bars) < 6:
         return None
 
-    five_day_return = _period_return(symbol, provider, days=5)
+    five_day_return = _period_return(symbol, provider, days=5, as_of=as_of)
     if five_day_return is None:
         return None
 
@@ -52,6 +61,7 @@ def score_leader(
     symbol: str,
     sector_members: list[str],
     provider: DataProvider,
+    as_of: str | None = None,
 ) -> LeaderResult:
     if not sector_members:
         return _follower_with_reason("板块成员数据不足，无法判断龙头")
@@ -59,13 +69,14 @@ def score_leader(
     if symbol not in sector_members:
         return _follower_with_reason(f"{symbol} 不在板块成员中，龙头数据不足")
 
-    if _member_metrics(symbol, provider) is None:
+    if _member_metrics(symbol, provider, as_of=as_of) is None:
         return _follower_with_reason(f"{symbol} 历史数据不足，无法判断龙头")
 
     metrics = {
         member: member_metrics
         for member in sector_members
-        if (member_metrics := _member_metrics(member, provider)) is not None
+        if (member_metrics := _member_metrics(member, provider, as_of=as_of))
+        is not None
     }
     total = len(metrics)
     if total < 2:

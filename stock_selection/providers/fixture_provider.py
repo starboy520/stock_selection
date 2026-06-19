@@ -29,8 +29,21 @@ class FixtureProvider:
     def get_stocks(self) -> list[Stock]:
         return list(FIXTURE_STOCKS)
 
-    def get_daily_bars(self, symbol: str, lookback_days: int) -> list[DailyBar]:
-        return self._bars.get(symbol, [])[-lookback_days:]
+    def get_daily_bars(
+        self,
+        symbol: str,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> list[DailyBar]:
+        bars = self._bars.get(symbol, [])
+        if as_of is not None:
+            matching_indexes = [
+                index for index, bar in enumerate(bars) if bar.date == as_of
+            ]
+            if not matching_indexes:
+                return []
+            bars = bars[: matching_indexes[-1] + 1]
+        return bars[-lookback_days:]
 
     def get_sector_membership(self) -> dict[str, str]:
         return dict(FIXTURE_SECTORS)

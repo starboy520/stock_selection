@@ -1,7 +1,7 @@
 from stock_selection.config import load_config
 from stock_selection.filters import score_risk
 from stock_selection.leaders import score_leader
-from stock_selection.models import DailyBar, LeaderType
+from stock_selection.models import DailyBar, LeaderType, NewsItem
 from stock_selection.providers.fixture_data import make_bars
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.sectors import score_sector
@@ -16,7 +16,12 @@ class FiveBarProvider:
             "000002": make_bars(start=8, step=0.1, days=5, amount=1_000_000_000),
         }
 
-    def get_daily_bars(self, symbol: str, lookback_days: int) -> list[DailyBar]:
+    def get_daily_bars(
+        self,
+        symbol: str,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> list[DailyBar]:
         return self._bars.get(symbol, [])[-lookback_days:]
 
 
@@ -113,10 +118,43 @@ def test_keyword_sentiment_scores_positive_evidence():
     provider = FixtureProvider()
     sentiment = KeywordSentimentProvider(config.sentiment)
 
-    result = sentiment.score("被动元件", provider.get_news("2026-06-18"))
+    result = sentiment.score("被动元件", provider.get_news("2026-06-18"), "2026-06-18")
 
     assert result.score > 0
     assert result.evidence == ["MLCC涨价带动被动元件景气度提升"]
+
+
+def test_keyword_sentiment_ignores_news_older_than_seven_days():
+    config = load_config("config.yaml")
+    sentiment = KeywordSentimentProvider(config.sentiment)
+    old_news = [
+        NewsItem(
+            date="2026-06-10",
+            title="MLCC涨价带动被动元件景气度提升",
+            source="fixture",
+        )
+    ]
+
+    result = sentiment.score("被动元件", old_news, "2026-06-18")
+
+    assert result.score == 0
+    assert result.evidence == []
+
+
+def test_keyword_sentiment_decays_recent_news_weight():
+    config = load_config("config.yaml")
+    sentiment = KeywordSentimentProvider(config.sentiment)
+    recent_news = [
+        NewsItem(
+            date="2026-06-15",
+            title="MLCC涨价带动被动元件景气度提升",
+            source="fixture",
+        )
+    ]
+
+    result = sentiment.score("被动元件", recent_news, "2026-06-18")
+
+    assert 0 < result.score < 20
 
 
 def test_risk_scoring_warns_on_overheat_without_hard_excluding():
