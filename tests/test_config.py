@@ -160,13 +160,13 @@ def test_normalized_weights_raises_when_weights_do_not_total_100():
         config.normalized_weights()
 
 
-def test_temporary_cli_stub_returns_not_implemented(capsys):
+def test_cli_without_subcommand_returns_usage_error(capsys):
     from stock_selection.cli import main
 
     exit_code = main([])
+    captured = capsys.readouterr()
 
     assert exit_code == 2
-    assert (
-        capsys.readouterr().out.strip()
-        == "stock-select CLI is not implemented yet; run Task 8 to enable selection."
-    )
+    assert "usage: stock-select" in captured.err
+    assert "not implemented" not in captured.out
+    assert "not implemented" not in captured.err

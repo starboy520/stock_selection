@@ -19,10 +19,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code)
 
-    if args.command is None:
-        print("stock-select CLI is not implemented yet; run Task 8 to enable selection.")
-        return 2
-
     if args.command != "run":
         return 2
 
@@ -56,7 +52,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="stock-select")
-    subparsers = parser.add_subparsers(dest="command")
+    subparsers = parser.add_subparsers(dest="command", required=True)
 
     run_parser = subparsers.add_parser("run")
     run_parser.add_argument("--date", required=True)
