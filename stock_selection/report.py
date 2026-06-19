@@ -22,6 +22,7 @@ CSV_FIELDS = [
     "reasons",
     "risk_notes",
     "observation_conditions",
+    "risk_lines",
     "invalidation_conditions",
 ]
 
@@ -96,6 +97,7 @@ def _candidate_csv_row(candidate: Candidate) -> dict[str, Any]:
         "observation_conditions": _join_items(
             candidate.watch_plan.observation_conditions
         ),
+        "risk_lines": _join_items(candidate.watch_plan.risk_lines),
         "invalidation_conditions": _join_items(
             candidate.watch_plan.invalidation_conditions
         ),

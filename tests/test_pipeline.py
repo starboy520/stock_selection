@@ -1,4 +1,6 @@
+import csv
 import json
+from io import StringIO
 from dataclasses import replace
 
 from stock_selection.config import load_config
@@ -119,7 +121,14 @@ def test_report_outputs_include_scores_reasons_and_watch_plan():
     assert "综合分" in table
     assert "龙头类型" in table
     assert "观察计划" in table
-    assert "买入" not in table and "卖出" not in table and "目标价" not in table
+    assert all(term not in table for term in ["买入", "卖出", "目标价"])
+    assert all(term not in csv_output for term in ["买入", "卖出", "目标价"])
+    assert all(term not in json_output for term in ["买入", "卖出", "目标价"])
     assert "symbol,name,sector,composite_score" in csv_output
+    csv_rows = list(csv.DictReader(StringIO(csv_output)))
+    assert csv_rows[0]["risk_lines"]
     parsed = json.loads(json_output)
-    assert parsed[0]["watch_plan"]["observation_conditions"]
+    watch_plan = parsed[0]["watch_plan"]
+    assert watch_plan["observation_conditions"]
+    assert watch_plan["risk_lines"]
+    assert watch_plan["invalidation_conditions"]
