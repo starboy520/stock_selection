@@ -127,3 +127,12 @@ def test_cli_rejects_invalid_date_without_traceback(capsys):
     assert exit_code == 2
     assert "YYYY-MM-DD" in captured.err
     assert "Traceback" not in captured.err
+
+
+def test_cli_reports_missing_akshare_dependency_without_traceback(capsys):
+    exit_code = main(["run", "--date", "2026-06-18", "--provider", "akshare"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "akshare" in captured.err.lower()
+    assert "Traceback" not in captured.err

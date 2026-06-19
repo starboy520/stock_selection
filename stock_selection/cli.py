@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from stock_selection.config import load_config
+from stock_selection.providers.akshare_provider import AkShareProvider
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
 from stock_selection.report import render_csv, render_json, render_table
@@ -48,7 +49,11 @@ def main(argv: Sequence[str] | None = None) -> int:
             ),
         )
 
-    provider = FixtureProvider()
+    try:
+        provider = _build_provider(args.provider)
+    except RuntimeError as exc:
+        return _parser_error(parser, str(exc))
+
     candidates = run_selection(config, provider, date=args.date)
 
     if args.output == "json":
@@ -61,6 +66,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         return 2
 
     return 0
+
+
+def _build_provider(name: str):
+    if name == "fixture":
+        return FixtureProvider()
+    if name == "akshare":
+        return AkShareProvider()
+    raise RuntimeError(f"unsupported provider: {name}")
 
 
 def _build_parser() -> argparse.ArgumentParser:
@@ -76,8 +89,8 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument(
         "--provider",
         default="fixture",
-        choices=["fixture"],
-        help="数据源，当前仅支持 fixture",
+        choices=["fixture", "akshare"],
+        help="数据源：fixture 为内置样例，akshare 为真实行情",
     )
     run_parser.add_argument(
         "--output",

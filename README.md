@@ -38,4 +38,15 @@ stock-select run --date 2026-06-18 --provider fixture --output table --top 1
 stock-select run --date 2026-06-18 --provider fixture --output table --sentiment off
 ```
 
-The first implementation uses the deterministic `fixture` provider. Real market-data providers are not implemented yet; they can be added behind the provider interface without changing the scoring pipeline.
+默认示例使用确定性的 `fixture` provider，便于本地验证和测试。
+
+## 真实数据源
+
+第一版真实行情接入使用 AkShare，作为可选依赖安装：
+
+```bash
+python3 -m pip install -e ".[akshare]"
+stock-select run --date 2026-06-18 --provider akshare --output table
+```
+
+`akshare` provider 目前提供股票列表、日线、东方财富行业板块成员和板块历史涨跌幅。新闻情绪仍是可插拔模块，真实新闻源后续可以继续接入。

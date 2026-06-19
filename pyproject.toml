@@ -12,6 +12,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+akshare = [
+  "akshare>=1.14.0",
+]
 dev = [
   "pytest>=8.0",
 ]
