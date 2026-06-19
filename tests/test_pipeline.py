@@ -31,6 +31,20 @@ class MissingSectorDataProvider(FixtureProvider):
         return sector_returns
 
 
+class SectorReturnDateSpyProvider(FixtureProvider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.sector_return_as_of: str | None = None
+
+    def get_sector_returns(
+        self,
+        lookback_days: int,
+        as_of: str | None = None,
+    ) -> dict[str, list[float]]:
+        self.sector_return_as_of = as_of
+        return super().get_sector_returns(lookback_days, as_of=as_of)
+
+
 def test_fixture_provider_returns_required_data():
     provider = FixtureProvider()
 
@@ -95,6 +109,15 @@ def test_run_selection_uses_requested_date_for_market_snapshot():
     latest_first_line = latest[0].watch_plan.risk_lines[0]
     prior_first_line = prior[0].watch_plan.risk_lines[0]
     assert latest_first_line != prior_first_line
+
+
+def test_run_selection_passes_requested_date_to_sector_returns():
+    config = load_config("config.yaml")
+    provider = SectorReturnDateSpyProvider()
+
+    run_selection(config, provider, date="2026-06-17")
+
+    assert provider.sector_return_as_of == "2026-06-17"
 
 
 def test_run_selection_returns_ranked_candidates_with_reasons_and_watch_plan():
