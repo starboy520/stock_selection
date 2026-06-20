@@ -55,6 +55,14 @@ def test_parse_config_builds_app_config_from_raw_dict():
                 "formats": ["table", "csv", "json"],
                 "top_n": 30,
             },
+            "dashboard": {
+                "data_dir": "outputs",
+                "port": 63128,
+                "host": "127.0.0.1",
+                "run_hour": 19,
+                "provider": "fixture",
+                "allow_missing_sector": True,
+            },
         }
     )
 
@@ -106,6 +114,13 @@ sentiment:
 output:
   formats: ["table", "csv", "json"]
   top_n: 30
+dashboard:
+  data_dir: "outputs"
+  port: 63128
+  host: "127.0.0.1"
+  run_hour: 19
+  provider: "fixture"
+  allow_missing_sector: true
 """.strip(),
         encoding="utf-8",
     )
@@ -156,6 +171,14 @@ def test_normalized_weights_raises_when_weights_do_not_total_100():
             "output": {
                 "formats": ["table", "csv", "json"],
                 "top_n": 30,
+            },
+            "dashboard": {
+                "data_dir": "outputs",
+                "port": 63128,
+                "host": "127.0.0.1",
+                "run_hour": 19,
+                "provider": "fixture",
+                "allow_missing_sector": True,
             },
         }
     )

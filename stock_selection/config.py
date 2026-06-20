@@ -53,6 +53,16 @@ class OutputConfig:
 
 
 @dataclass(frozen=True)
+class DashboardConfig:
+    data_dir: str
+    port: int
+    host: str
+    run_hour: int
+    provider: str
+    allow_missing_sector: bool
+
+
+@dataclass(frozen=True)
 class AppConfig:
     universe: UniverseConfig
     data: DataConfig
@@ -60,6 +70,7 @@ class AppConfig:
     scoring: ScoringConfig
     sentiment: SentimentConfig
     output: OutputConfig
+    dashboard: DashboardConfig
 
     def normalized_weights(self) -> dict[str, float]:
         sector_weight = self.scoring.sector_weight
@@ -100,6 +111,7 @@ def parse_config(raw: dict[str, Any]) -> AppConfig:
         scoring=ScoringConfig(**raw["scoring"]),
         sentiment=SentimentConfig(**raw["sentiment"]),
         output=OutputConfig(**raw["output"]),
+        dashboard=DashboardConfig(**raw["dashboard"]),
     )
 
 
