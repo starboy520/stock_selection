@@ -50,7 +50,7 @@ export TUSHARE_TOKEN="你的 tushare token"
 stock-select run --date 2026-06-18 --provider tushare --output table --max-stocks 100 --allow-missing-sector --diagnostics
 ```
 
-`tushare` provider 目前提供股票列表、日线、概念成分映射，并用成分股日线聚合计算板块/题材收益。它会默认把原始接口结果缓存到 `.cache/stock_selection/tushare`，避免重复请求。可以用 `--cache-dir` 指定缓存目录：
+`tushare` provider 目前提供股票列表、日线、概念成分映射，并用成分股日线聚合计算板块/题材收益。它还会读取每日指标、涨跌停、个股资金流、龙虎榜和同花顺热榜，作为“情绪分/市场确认”证据。它会默认把原始接口结果缓存到 `.cache/stock_selection/tushare`，避免重复请求。可以用 `--cache-dir` 指定缓存目录：
 
 ```bash
 stock-select run --date 2026-06-18 --provider tushare --cache-dir .cache/stock_selection/tushare --max-stocks 100 --allow-missing-sector --diagnostics

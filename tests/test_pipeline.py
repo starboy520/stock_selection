@@ -4,7 +4,14 @@ from io import StringIO
 from dataclasses import replace
 
 from stock_selection.config import load_config
-from stock_selection.models import LeaderType
+from stock_selection.models import (
+    DailyBasic,
+    HotRank,
+    LeaderType,
+    MoneyFlow,
+    StockLimit,
+    TopListItem,
+)
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
 from stock_selection.report import render_csv, render_json, render_table
@@ -43,6 +50,24 @@ class SectorReturnDateSpyProvider(FixtureProvider):
     ) -> dict[str, list[float]]:
         self.sector_return_as_of = as_of
         return super().get_sector_returns(lookback_days, as_of=as_of)
+
+
+class MarketSignalProvider(FixtureProvider):
+    def get_daily_basic(self, as_of: str) -> dict[str, DailyBasic]:
+        return {"000001": DailyBasic(turnover_rate=5.2, total_mv=100_000_000)}
+
+    def get_stock_limits(self, as_of: str) -> dict[str, StockLimit]:
+        bars = self.get_daily_bars("000001", 1, as_of=as_of)
+        return {"000001": StockLimit(up_limit=bars[-1].close, down_limit=1.0)}
+
+    def get_moneyflow(self, as_of: str) -> dict[str, MoneyFlow]:
+        return {"000001": MoneyFlow(net_mf_amount=5000)}
+
+    def get_top_list(self, as_of: str) -> dict[str, TopListItem]:
+        return {"000001": TopListItem(reason="日涨幅偏离值达7%", amount=100_000)}
+
+    def get_hot_ranks(self, as_of: str) -> dict[str, HotRank]:
+        return {"000001": HotRank(rank=12, pct_change=6.5)}
 
 
 def test_fixture_provider_returns_required_data():
@@ -152,6 +177,22 @@ def test_run_selection_does_not_fetch_news_when_sentiment_is_disabled():
         any("情绪模块关闭" in reason for reason in candidate.reasons)
         for candidate in candidates
     )
+
+
+def test_run_selection_uses_tushare_market_signals_as_sentiment_confirmation():
+    config = load_config("config.yaml")
+
+    candidates = run_selection(config, MarketSignalProvider(), date="2026-06-18")
+
+    target = next(
+        candidate for candidate in candidates if candidate.stock.symbol == "000001"
+    )
+    assert target.sentiment_score == 100
+    assert any("换手率" in reason for reason in target.reasons)
+    assert any("涨停价" in reason for reason in target.reasons)
+    assert any("主力资金净流入" in reason for reason in target.reasons)
+    assert any("龙虎榜" in reason for reason in target.reasons)
+    assert any("同花顺热榜" in reason for reason in target.reasons)
 
 
 def test_run_selection_skips_stocks_with_missing_sector_data():
