@@ -129,21 +129,21 @@ def test_cli_rejects_invalid_date_without_traceback(capsys):
     assert "Traceback" not in captured.err
 
 
-def test_cli_reports_missing_akshare_dependency_without_traceback(monkeypatch, capsys):
+def test_cli_reports_missing_tushare_token_without_traceback(monkeypatch, capsys):
     import stock_selection.cli as cli
 
     def raise_missing_dependency(name, cache_dir, max_stocks):
         raise RuntimeError(
-            'AkShare provider requires optional dependency: python3 -m pip install -e ".[akshare]"'
+            "Tushare provider requires token: export TUSHARE_TOKEN='your-token'"
         )
 
     monkeypatch.setattr(cli, "_build_provider", raise_missing_dependency)
 
-    exit_code = main(["run", "--date", "2026-06-18", "--provider", "akshare"])
+    exit_code = main(["run", "--date", "2026-06-18", "--provider", "tushare"])
 
     captured = capsys.readouterr()
     assert exit_code == 2
-    assert "akshare" in captured.err.lower()
+    assert "tushare" in captured.err.lower()
     assert "Traceback" not in captured.err
 
 
@@ -207,7 +207,7 @@ def test_cli_diagnostics_deduplicates_and_limits_warnings():
 def test_cli_reports_provider_runtime_error_without_traceback(monkeypatch, capsys):
     class BrokenProvider:
         def get_stocks(self):
-            raise RuntimeError("AkShare request failed: connection reset")
+            raise RuntimeError("Tushare request failed: connection reset")
 
     import stock_selection.cli as cli
 
@@ -217,9 +217,9 @@ def test_cli_reports_provider_runtime_error_without_traceback(monkeypatch, capsy
         lambda name, cache_dir, max_stocks: BrokenProvider(),
     )
 
-    exit_code = main(["run", "--date", "2026-06-18", "--provider", "akshare"])
+    exit_code = main(["run", "--date", "2026-06-18", "--provider", "tushare"])
 
     captured = capsys.readouterr()
     assert exit_code == 2
-    assert "AkShare request failed" in captured.err
+    assert "Tushare request failed" in captured.err
     assert "Traceback" not in captured.err

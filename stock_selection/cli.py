@@ -10,8 +10,8 @@ from pathlib import Path
 import yaml
 
 from stock_selection.config import load_config
-from stock_selection.providers.akshare_provider import AkShareProvider
 from stock_selection.providers.fixture_provider import FixtureProvider
+from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
 from stock_selection.report import render_csv, render_json, render_table
 
@@ -86,8 +86,8 @@ def _build_provider(
 ):
     if name == "fixture":
         return FixtureProvider()
-    if name == "akshare":
-        return AkShareProvider(cache_dir=cache_dir, max_stocks=max_stocks)
+    if name == "tushare":
+        return TushareProvider(cache_dir=cache_dir, max_stocks=max_stocks)
     raise RuntimeError(f"unsupported provider: {name}")
 
 
@@ -104,8 +104,8 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument(
         "--provider",
         default="fixture",
-        choices=["fixture", "akshare"],
-        help="数据源：fixture 为内置样例，akshare 为真实行情",
+        choices=["fixture", "tushare"],
+        help="数据源：fixture 为内置样例，tushare 为真实行情",
     )
     run_parser.add_argument(
         "--output",
@@ -116,7 +116,7 @@ def _build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--top", type=_positive_int, help="输出前 N 个候选")
     run_parser.add_argument(
         "--cache-dir",
-        default=".cache/stock_selection/akshare",
+        default=".cache/stock_selection/tushare",
         help="真实数据源缓存目录",
     )
     run_parser.add_argument(

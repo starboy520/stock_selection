@@ -110,7 +110,21 @@ def test_trend_scoring_rewards_price_above_moving_averages():
     result = score_trend(provider.get_daily_bars("000001", 60))
 
     assert result.score >= 80
+    assert any("5 日" in reason for reason in result.reasons)
+    assert any("10 日" in reason for reason in result.reasons)
     assert any("20 日" in reason for reason in result.reasons)
+
+
+def test_trend_scoring_prioritizes_short_term_moving_average():
+    bars = make_bars(start=30, step=-0.2, days=50)
+    bars.extend(make_bars(start=19.5, step=0.1, days=10))
+
+    result = score_trend(bars)
+
+    assert any("股价站上 5 日均线" in reason for reason in result.reasons)
+    assert any("5 日均线向上" in reason for reason in result.reasons)
+    assert not any("股价站上 60 日均线" in reason for reason in result.reasons)
+    assert result.score >= 60
 
 
 def test_keyword_sentiment_scores_positive_evidence():
