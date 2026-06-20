@@ -15,10 +15,6 @@ dependencies = [
 tushare = [
   "tushare>=1.4.0",
 ]
-dashboard = [
-  "fastapi>=0.110",
-  "uvicorn>=0.29",
-]
 dev = [
   "pytest>=8.0",
 ]
