@@ -1,0 +1,53 @@
+:root { color-scheme: dark; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: #0f1419;
+  color: #e6e6e6;
+}
+.topbar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 10px 16px; background: #161b22; border-bottom: 1px solid #30363d;
+}
+.brand { font-weight: 600; }
+.scheduler-status { color: #8b949e; font-size: 13px; }
+.tabs { margin-left: auto; display: flex; gap: 8px; }
+.tab {
+  background: transparent; color: #8b949e; border: none;
+  padding: 6px 12px; cursor: pointer; border-radius: 6px;
+}
+.tab.active { background: #21262d; color: #e6e6e6; }
+main { padding: 16px; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+#tab-selection.tab-panel.active { display: flex; gap: 16px; }
+.date-list { width: 160px; flex-shrink: 0; }
+.date-item {
+  padding: 8px; cursor: pointer; border-radius: 6px;
+  display: flex; justify-content: space-between;
+}
+.date-item.active { background: #21262d; }
+.content { flex: 1; min-width: 0; }
+.summary { display: flex; gap: 16px; margin-bottom: 12px; flex-wrap: wrap; }
+.summary .card { background: #161b22; padding: 12px; border-radius: 8px; }
+.bar { height: 10px; background: #2f81f7; border-radius: 4px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid #21262d; }
+tr.candidate-row { cursor: pointer; }
+tr.candidate-row:hover { background: #161b22; }
+.detail-drawer {
+  margin-top: 16px; background: #161b22; padding: 16px; border-radius: 8px;
+}
+.hidden { display: none; }
+.form-row { display: flex; gap: 8px; margin-bottom: 16px; }
+.form-row input, .form-row select {
+  background: #0d1117; color: #e6e6e6; border: 1px solid #30363d;
+  padding: 6px 8px; border-radius: 6px;
+}
+.form-row button, .summary button {
+  background: #238636; color: #fff; border: none;
+  padding: 6px 14px; border-radius: 6px; cursor: pointer;
+}
+.empty-state { color: #8b949e; padding: 40px; text-align: center; }
+.task-failed { color: #f85149; }
