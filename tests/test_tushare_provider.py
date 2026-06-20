@@ -104,6 +104,58 @@ class FakeTushareClient:
             {"ts_code": "300001.SZ", "name": "创业样本", "concept_name": "机器人"},
         ]
 
+    def daily_basic(self, trade_date, fields):
+        return [
+            {
+                "ts_code": "000001.SZ",
+                "trade_date": trade_date,
+                "turnover_rate": 3.5,
+                "total_mv": 100_000_000,
+            }
+        ]
+
+    def stk_limit(self, trade_date, fields):
+        return [
+            {
+                "ts_code": "000001.SZ",
+                "trade_date": trade_date,
+                "up_limit": 11.3,
+                "down_limit": 9.2,
+            }
+        ]
+
+    def moneyflow(self, trade_date, fields):
+        return [
+            {
+                "ts_code": "000001.SZ",
+                "trade_date": trade_date,
+                "net_mf_amount": 3200.5,
+            }
+        ]
+
+    def top_list(self, trade_date, fields):
+        return [
+            {
+                "ts_code": "000001.SZ",
+                "trade_date": trade_date,
+                "amount": 120_000,
+                "explain": "日涨幅偏离值达7%",
+            }
+        ]
+
+    def ths_hot(self, trade_date, market, is_new, fields):
+        assert market == "热股"
+        assert is_new == "Y"
+        return [
+            {
+                "ts_code": "000001.SZ",
+                "trade_date": trade_date,
+                "ts_name": "平安银行",
+                "rank": 18,
+                "pct_change": 5.2,
+            }
+        ]
+
 
 class FailingTushareClient(FakeTushareClient):
     def stock_basic(self, exchange, list_status, fields):
@@ -145,6 +197,26 @@ def test_tushare_provider_maps_concept_membership():
 
     assert membership["000001"] == "银行"
     assert membership["300001"] == "机器人"
+
+
+def test_tushare_provider_accepts_dc_concept_cons_industry_field():
+    class DcConceptShapeClient(FakeTushareClient):
+        def dc_concept_cons(self, fields):
+            return [
+                {
+                    "ts_code": "000001.SZ",
+                    "name": "平安银行",
+                    "theme_code": "000008.DC",
+                    "industry": "银行",
+                    "reason": "测试",
+                }
+            ]
+
+    provider = TushareProvider(client=DcConceptShapeClient())
+
+    membership = provider.get_sector_membership()
+
+    assert membership["000001"] == "银行"
 
 
 def test_tushare_provider_computes_sector_returns_from_members():
@@ -217,3 +289,19 @@ def test_tushare_provider_falls_back_to_industry_membership(tmp_path):
 
     assert membership["000001"] == "银行"
     assert any("概念成分请求失败" in warning for warning in provider.diagnostics.warnings)
+
+
+def test_tushare_provider_maps_market_enhancement_data():
+    provider = TushareProvider(client=FakeTushareClient())
+
+    daily_basic = provider.get_daily_basic("2026-06-18")
+    limits = provider.get_stock_limits("2026-06-18")
+    moneyflow = provider.get_moneyflow("2026-06-18")
+    top_list = provider.get_top_list("2026-06-18")
+    hot_ranks = provider.get_hot_ranks("2026-06-18")
+
+    assert daily_basic["000001"].turnover_rate == 3.5
+    assert limits["000001"].up_limit == 11.3
+    assert moneyflow["000001"].net_mf_amount == 3200.5
+    assert top_list["000001"].reason == "日涨幅偏离值达7%"
+    assert hot_ranks["000001"].rank == 18

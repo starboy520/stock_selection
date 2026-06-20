@@ -45,6 +45,35 @@ class NewsItem:
 
 
 @dataclass(frozen=True)
+class DailyBasic:
+    turnover_rate: float | None = None
+    total_mv: float | None = None
+
+
+@dataclass(frozen=True)
+class MoneyFlow:
+    net_mf_amount: float | None = None
+
+
+@dataclass(frozen=True)
+class StockLimit:
+    up_limit: float | None = None
+    down_limit: float | None = None
+
+
+@dataclass(frozen=True)
+class TopListItem:
+    reason: str = ""
+    amount: float | None = None
+
+
+@dataclass(frozen=True)
+class HotRank:
+    rank: int | None = None
+    pct_change: float | None = None
+
+
+@dataclass(frozen=True)
 class ScoreResult:
     score: float
     reasons: list[str] = field(default_factory=list)

@@ -3,6 +3,7 @@ from __future__ import annotations
 from stock_selection.config import AppConfig
 from stock_selection.filters import score_risk
 from stock_selection.leaders import score_leader
+from stock_selection.market_signals import score_market_signals
 from stock_selection.models import Candidate, LeaderResult, LeaderType, ScoreResult
 from stock_selection.providers.base import DataProvider
 from stock_selection.sectors import score_sector
@@ -72,7 +73,18 @@ def run_selection(
                 as_of=date,
             )
         )
-        sentiment_result = sentiment_provider.score(sector, news, date)
+        keyword_sentiment = sentiment_provider.score(sector, news, date)
+        market_signals = None
+        if config.sentiment.enabled and config.sentiment.mode != "off":
+            market_signals = score_market_signals(stock.symbol, provider, date, bars)
+        sentiment_score = round(
+            min(
+                100.0,
+                keyword_sentiment.score
+                + (market_signals.score if market_signals else 0),
+            ),
+            2,
+        )
         risk_result = score_risk(bars)
         watch_plan = generate_watch_plan(
             bars,
@@ -87,7 +99,7 @@ def run_selection(
             sector_result.score * weights["sector"]
             + trend_result.score * weights["trend"]
             + leader_result.score * weights["leader"]
-            + sentiment_result.score * weights["sentiment"]
+            + sentiment_score * weights["sentiment"]
             + risk_result.score * weights["risk"],
             2,
         )
@@ -95,7 +107,8 @@ def run_selection(
             *sector_result.reasons,
             *leader_result.reasons,
             *trend_result.reasons,
-            *sentiment_result.reasons,
+            *keyword_sentiment.reasons,
+            *(market_signals.reasons if market_signals else []),
         ]
 
         candidates.append(
@@ -107,7 +120,7 @@ def run_selection(
                 trend_score=trend_result.score,
                 leader_score=leader_result.score,
                 leader_type=leader_result.leader_type,
-                sentiment_score=sentiment_result.score,
+                sentiment_score=sentiment_score,
                 risk_score=risk_result.score,
                 reasons=reasons,
                 risk_notes=risk_result.risk_notes,

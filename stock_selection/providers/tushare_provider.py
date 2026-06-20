@@ -6,7 +6,17 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from stock_selection.models import Board, DailyBar, NewsItem, Stock
+from stock_selection.models import (
+    Board,
+    DailyBar,
+    DailyBasic,
+    HotRank,
+    MoneyFlow,
+    NewsItem,
+    Stock,
+    StockLimit,
+    TopListItem,
+)
 from stock_selection.providers.diagnostics import ProviderDiagnostics
 
 
@@ -22,6 +32,7 @@ class TushareProvider:
         self._cache_dir = Path(cache_dir) if cache_dir is not None else None
         self._max_stocks = max_stocks
         self._stock_symbols: list[str] = []
+        self._record_cache: dict[str, list[dict[str, Any]]] = {}
         self.diagnostics = ProviderDiagnostics()
 
     def get_stocks(self) -> list[Stock]:
@@ -95,7 +106,7 @@ class TushareProvider:
 
         for row in rows:
             symbol = _symbol_from_ts_code(str(row.get("ts_code", "")))
-            concept = str(row.get("concept_name", "")).strip()
+            concept = _sector_name_from_concept_row(row)
             if symbol and concept and symbol not in membership:
                 membership[symbol] = concept
 
@@ -139,6 +150,92 @@ class TushareProvider:
     def get_news(self, date: str) -> list[NewsItem]:
         return []
 
+    def get_daily_basic(self, as_of: str) -> dict[str, DailyBasic]:
+        rows = self._cached_records(
+            f"daily_basic_{_compact_date(as_of)}.json",
+            lambda: self._client.daily_basic(
+                trade_date=_compact_date(as_of),
+                fields="ts_code,trade_date,turnover_rate,total_mv",
+            ),
+        )
+        return {
+            _symbol_from_ts_code(str(row.get("ts_code", ""))): DailyBasic(
+                turnover_rate=_optional_float(row.get("turnover_rate")),
+                total_mv=_optional_float(row.get("total_mv")),
+            )
+            for row in rows
+            if row.get("ts_code")
+        }
+
+    def get_stock_limits(self, as_of: str) -> dict[str, StockLimit]:
+        rows = self._cached_records(
+            f"stock_limits_{_compact_date(as_of)}.json",
+            lambda: self._client.stk_limit(
+                trade_date=_compact_date(as_of),
+                fields="ts_code,trade_date,up_limit,down_limit",
+            ),
+        )
+        return {
+            _symbol_from_ts_code(str(row.get("ts_code", ""))): StockLimit(
+                up_limit=_optional_float(row.get("up_limit")),
+                down_limit=_optional_float(row.get("down_limit")),
+            )
+            for row in rows
+            if row.get("ts_code")
+        }
+
+    def get_moneyflow(self, as_of: str) -> dict[str, MoneyFlow]:
+        rows = self._cached_records(
+            f"moneyflow_{_compact_date(as_of)}.json",
+            lambda: self._client.moneyflow(
+                trade_date=_compact_date(as_of),
+                fields="ts_code,trade_date,net_mf_amount",
+            ),
+        )
+        return {
+            _symbol_from_ts_code(str(row.get("ts_code", ""))): MoneyFlow(
+                net_mf_amount=_optional_float(row.get("net_mf_amount")),
+            )
+            for row in rows
+            if row.get("ts_code")
+        }
+
+    def get_top_list(self, as_of: str) -> dict[str, TopListItem]:
+        rows = self._cached_records(
+            f"top_list_{_compact_date(as_of)}.json",
+            lambda: self._client.top_list(
+                trade_date=_compact_date(as_of),
+                fields="ts_code,trade_date,name,amount,explain",
+            ),
+        )
+        return {
+            _symbol_from_ts_code(str(row.get("ts_code", ""))): TopListItem(
+                reason=str(row.get("explain", row.get("reason", ""))).strip(),
+                amount=_optional_float(row.get("amount")),
+            )
+            for row in rows
+            if row.get("ts_code")
+        }
+
+    def get_hot_ranks(self, as_of: str) -> dict[str, HotRank]:
+        rows = self._cached_records(
+            f"ths_hot_{_compact_date(as_of)}.json",
+            lambda: self._client.ths_hot(
+                trade_date=_compact_date(as_of),
+                market="热股",
+                is_new="Y",
+                fields="trade_date,ts_code,ts_name,rank,pct_change",
+            ),
+        )
+        return {
+            _symbol_from_ts_code(str(row.get("ts_code", ""))): HotRank(
+                rank=_optional_int(row.get("rank")),
+                pct_change=_optional_float(row.get("pct_change")),
+            )
+            for row in rows
+            if row.get("ts_code")
+        }
+
     def _industry_membership(self) -> dict[str, str]:
         try:
             rows = self._cached_records(
@@ -162,13 +259,20 @@ class TushareProvider:
         return membership
 
     def _cached_records(self, filename: str, fetcher) -> list[dict[str, Any]]:
+        if filename in self._record_cache:
+            return self._record_cache[filename]
+
         if self._cache_dir is None:
-            return _records(fetcher())
+            records = _records(fetcher())
+            self._record_cache[filename] = records
+            return records
 
         self._cache_dir.mkdir(parents=True, exist_ok=True)
         path = self._cache_dir / filename
         if path.exists():
-            return json.loads(path.read_text(encoding="utf-8"))
+            records = json.loads(path.read_text(encoding="utf-8"))
+            self._record_cache[filename] = records
+            return records
 
         try:
             records = _json_safe_records(_records(fetcher()))
@@ -176,6 +280,7 @@ class TushareProvider:
             self.diagnostics.warnings.append(f"Tushare request failed: {exc}")
             raise RuntimeError(f"Tushare request failed: {exc}") from exc
         path.write_text(json.dumps(records, ensure_ascii=False), encoding="utf-8")
+        self._record_cache[filename] = records
         return records
 
 
@@ -243,11 +348,27 @@ def _parse_date(value: str) -> date:
     return date.fromisoformat(value)
 
 
+def _compact_date(value: str) -> str:
+    return value.replace("-", "")
+
+
 def _date_from_trade_date(value: Any) -> str:
     text = str(value)
     if "-" in text:
         return text
     return f"{text[:4]}-{text[4:6]}-{text[6:8]}"
+
+
+def _optional_float(value: Any) -> float | None:
+    if value in (None, ""):
+        return None
+    return float(value)
+
+
+def _optional_int(value: Any) -> int | None:
+    if value in (None, ""):
+        return None
+    return int(value)
 
 
 def _daily_returns(bars: list[DailyBar]) -> list[float]:
@@ -257,6 +378,14 @@ def _daily_returns(bars: list[DailyBar]) -> list[float]:
             continue
         returns.append(current.close / previous.close - 1)
     return returns
+
+
+def _sector_name_from_concept_row(row: dict[str, Any]) -> str:
+    for field in ("concept_name", "theme_name", "industry", "theme_code"):
+        value = str(row.get(field, "")).strip()
+        if value:
+            return value
+    return ""
 
 
 def _average_aligned_returns(member_returns: list[list[float]]) -> list[float]:
