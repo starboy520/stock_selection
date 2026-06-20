@@ -5,7 +5,6 @@ from pathlib import Path
 from collections.abc import Callable
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import JSONResponse
 
 from stock_selection.dashboard.snapshot import (
     latest_selection_date,
@@ -95,6 +94,6 @@ def create_app(
 
     @app.get("/api/scheduler")
     def get_scheduler():
-        return JSONResponse(scheduler_status_fn())
+        return scheduler_status_fn()
 
     return app
