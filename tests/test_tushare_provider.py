@@ -61,11 +61,24 @@ class FakeTushareClient:
 
     def trade_cal(self, exchange, start_date, end_date, is_open, fields):
         self.trade_cal_calls += 1
-        return [
+        all_days = [
             {"cal_date": "20260616", "is_open": 1},
             {"cal_date": "20260617", "is_open": 1},
             {"cal_date": "20260618", "is_open": 1},
+            {"cal_date": "20260619", "is_open": 1},
+            {"cal_date": "20260620", "is_open": 0},  # Weekend
+            {"cal_date": "20260621", "is_open": 0},  # Weekend
+            {"cal_date": "20260622", "is_open": 1},
         ]
+        # Filter by date range
+        filtered = [
+            day for day in all_days
+            if start_date <= day["cal_date"] <= end_date
+        ]
+        # Filter by is_open if specified
+        if is_open == "1":
+            return [day for day in filtered if day["is_open"] == 1]
+        return filtered
 
     def daily(
         self,
@@ -345,3 +358,11 @@ def test_tushare_provider_maps_market_enhancement_data():
     assert moneyflow["000001"].net_mf_amount == 3200.5
     assert top_list["000001"].reason == "日涨幅偏离值达7%"
     assert hot_ranks["000001"].rank == 18
+
+
+def test_tushare_provider_get_trading_days_filters_open_days():
+    provider = TushareProvider(client=FakeTushareClient())
+
+    days = provider.get_trading_days("2026-06-18", "2026-06-22")
+
+    assert days == ["2026-06-18", "2026-06-19", "2026-06-22"]

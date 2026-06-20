@@ -241,6 +241,22 @@ class TushareProvider:
             if row.get("ts_code")
         }
 
+    def get_trading_days(self, start: str, end: str) -> list[str]:
+        rows = self._client.trade_cal(
+            exchange="SSE",
+            start_date=start.replace("-", ""),
+            end_date=end.replace("-", ""),
+            is_open="1",
+            fields="cal_date,is_open",
+        )
+        days: list[str] = []
+        for row in _records(rows):
+            if int(row["is_open"]) != 1:
+                continue
+            raw = str(row["cal_date"])
+            days.append(f"{raw[0:4]}-{raw[4:6]}-{raw[6:8]}")
+        return sorted(days)
+
     def _industry_membership(self) -> dict[str, str]:
         try:
             rows = self._cached_records(

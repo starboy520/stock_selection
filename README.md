@@ -65,7 +65,20 @@ stock-select run --date 2026-06-18 --provider tushare --cache-dir .cache/stock_s
 输出里的“形态风险分”只代表短线形态是否触发过热、异常放量、明显回撤等扣分项，不代表股票整体安全。
 
 输出里的“入场状态”不是交易指令，只是把候选股当前形态分成 `突破延续观察`、`强势横盘观察`、`等待5日线回踩`、`等待10日线回踩`、`高位加速风险`、`高位风险`、`可观察`、`不建议介入`，帮助区分“很强”和“位置舒服”。
+## 选股操作台（Dashboard）
 
+本地操作台：每个交易日 19:00 自动跑选股并保存快照，网页查看历史、详情、复盘，并支持手动补跑。
+
+```bash
+python3 -m pip install -e ".[dashboard,tushare]"
+stock-select dashboard --port 63128 --data-dir outputs
+# 浏览器打开 http://127.0.0.1:63128
+```
+
+- 调度内置在服务进程内（自写守护线程），无需配置系统 cron；服务需常驻运行。
+- 非交易日自动跳过；当日快照已存在则不重复跑（幂等）。
+- 真实数据源需先 `export TUSHARE_TOKEN=...`，并在 `config.yaml` 的 `dashboard.provider` 设为 `tushare`（或在网页手动补跑时选择 tushare）。
+- 默认只绑 `127.0.0.1`，仅本机访问。
 ## 复盘验证
 
 可以用 `validate` 命令验证某个信号日候选股在后续 N 根可用 K 线后的表现：
