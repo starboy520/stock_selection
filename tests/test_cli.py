@@ -283,7 +283,7 @@ def test_dashboard_command_builds_server(monkeypatch, tmp_path):
         captured["port"] = config.dashboard.port
         captured["data_dir"] = config.dashboard.data_dir
 
-    monkeypatch.setattr(cli_module, "run_server", fake_run_server, raising=False)
+    monkeypatch.setattr("stock_selection.dashboard.server.run_server", fake_run_server)
 
     exit_code = cli_module.main(
         [

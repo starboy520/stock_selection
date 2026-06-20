@@ -152,6 +152,12 @@ def test_submit_validate_rejects_bad_provider(tmp_path: Path):
     assert response.status_code == 400
 
 
+def test_submit_validate_rejects_bad_end_date(tmp_path: Path):
+    client = _client(tmp_path)
+    response = client.post("/api/tasks/validate", json={"signal_date": "2026-06-18", "provider": "fixture", "end_date": "99-99-99"})
+    assert response.status_code == 400
+
+
 def test_unknown_task_returns_404(tmp_path: Path):
     client = _client(tmp_path)
     response = client.get("/api/tasks/does-not-exist")

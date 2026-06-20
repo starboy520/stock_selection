@@ -10,7 +10,6 @@ from pathlib import Path
 import yaml
 
 from stock_selection.config import load_config
-from stock_selection.dashboard.server import run_server
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
@@ -142,6 +141,8 @@ def _validate_command(parser: argparse.ArgumentParser, args) -> int:
 
 
 def _dashboard_command(parser: argparse.ArgumentParser, args) -> int:
+    from stock_selection.dashboard import server as dashboard_server
+
     try:
         config = load_config(Path(args.config))
     except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
@@ -162,7 +163,7 @@ def _dashboard_command(parser: argparse.ArgumentParser, args) -> int:
     def provider_factory(name: str):
         return _build_provider(name, args.cache_dir, args.max_stocks)
 
-    run_server(config, provider_factory)
+    dashboard_server.run_server(config, provider_factory)
     return 0
 
 

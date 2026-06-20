@@ -82,6 +82,8 @@ def create_app(
     def post_validate(payload: dict):
         _validate_date(payload.get("signal_date", ""))
         _validate_provider(payload.get("provider", "fixture"))
+        if "end_date" in payload:
+            _validate_date(payload["end_date"])
         task_id = submit_validate(payload)
         return {"task_id": task_id}
 
