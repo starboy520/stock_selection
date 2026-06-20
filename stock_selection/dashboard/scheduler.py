@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 
 def should_run(
@@ -52,6 +55,7 @@ class Scheduler:
     def start(self) -> None:
         if self._thread is not None:
             return
+        self._stop_event.clear()
         self._thread = threading.Thread(target=self._loop, daemon=True)
         self._thread.start()
 
@@ -60,7 +64,7 @@ class Scheduler:
             try:
                 self.tick()
             except Exception:  # noqa: BLE001 - 调度循环不能因单次异常退出
-                pass
+                logger.exception("scheduler tick failed; continuing")
             self._stop_event.wait(self._poll_seconds)
 
     def stop(self) -> None:
