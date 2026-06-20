@@ -10,6 +10,7 @@ from pathlib import Path
 import yaml
 
 from stock_selection.config import load_config
+from stock_selection.dashboard.server import run_server
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
@@ -29,6 +30,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_command(parser, args)
     if args.command == "validate":
         return _validate_command(parser, args)
+    if args.command == "dashboard":
+        return _dashboard_command(parser, args)
     return 2
 
 
@@ -135,6 +138,31 @@ def _validate_command(parser: argparse.ArgumentParser, args) -> int:
         print(f"已写入输出文件：{args.output_file}")
     else:
         print(rendered_output)
+    return 0
+
+
+def _dashboard_command(parser: argparse.ArgumentParser, args) -> int:
+    try:
+        config = load_config(Path(args.config))
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        return _parser_error(parser, f"failed to load config {args.config}: {exc}")
+
+    dashboard_overrides = {}
+    if args.port is not None:
+        dashboard_overrides["port"] = args.port
+    if args.host is not None:
+        dashboard_overrides["host"] = args.host
+    if args.data_dir is not None:
+        dashboard_overrides["data_dir"] = args.data_dir
+    if dashboard_overrides:
+        config = replace(
+            config, dashboard=replace(config.dashboard, **dashboard_overrides)
+        )
+
+    def provider_factory(name: str):
+        return _build_provider(name, args.cache_dir, args.max_stocks)
+
+    run_server(config, provider_factory)
     return 0
 
 
@@ -245,6 +273,24 @@ def _build_parser() -> argparse.ArgumentParser:
         help="情绪模块模式",
     )
     validate_parser.add_argument("--output-file", help="把复盘结果写入文件")
+
+    dashboard_parser = subparsers.add_parser(
+        "dashboard", help="启动本地选股操作台（含定时调度）"
+    )
+    dashboard_parser.add_argument("--config", default="config.yaml", help="配置文件路径")
+    dashboard_parser.add_argument("--port", type=_positive_int, help="服务端口")
+    dashboard_parser.add_argument("--host", help="绑定地址，默认 127.0.0.1")
+    dashboard_parser.add_argument("--data-dir", help="快照数据目录")
+    dashboard_parser.add_argument(
+        "--cache-dir",
+        default=".cache/stock_selection/tushare",
+        help="真实数据源缓存目录",
+    )
+    dashboard_parser.add_argument(
+        "--max-stocks",
+        type=_positive_int,
+        help="限制真实数据源股票数量，用于首次冒烟试跑",
+    )
 
     return parser
 

@@ -271,3 +271,31 @@ def test_cli_reports_provider_runtime_error_without_traceback(monkeypatch, capsy
     assert exit_code == 2
     assert "Tushare request failed" in captured.err
     assert "Traceback" not in captured.err
+
+
+def test_dashboard_command_builds_server(monkeypatch, tmp_path):
+    import stock_selection.cli as cli_module
+
+    captured = {}
+
+    def fake_run_server(config, provider_factory):
+        captured["host"] = config.dashboard.host
+        captured["port"] = config.dashboard.port
+        captured["data_dir"] = config.dashboard.data_dir
+
+    monkeypatch.setattr(cli_module, "run_server", fake_run_server, raising=False)
+
+    exit_code = cli_module.main(
+        [
+            "dashboard",
+            "--port",
+            "65000",
+            "--host",
+            "127.0.0.1",
+            "--data-dir",
+            str(tmp_path),
+        ]
+    )
+    assert exit_code == 0
+    assert captured["port"] == 65000
+    assert captured["data_dir"] == str(tmp_path)
