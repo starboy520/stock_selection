@@ -4,7 +4,7 @@ import argparse
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import yaml
@@ -14,6 +14,7 @@ from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
 from stock_selection.report import render_csv, render_json, render_table
+from stock_selection.validation import render_validation_report, validate_selection
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -24,9 +25,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except SystemExit as exc:
         return int(exc.code)
 
-    if args.command != "run":
-        return 2
+    if args.command == "run":
+        return _run_command(parser, args)
+    if args.command == "validate":
+        return _validate_command(parser, args)
+    return 2
 
+
+def _run_command(parser: argparse.ArgumentParser, args) -> int:
     try:
         date.fromisoformat(args.date)
     except ValueError:
@@ -64,18 +70,71 @@ def main(argv: Sequence[str] | None = None) -> int:
     except RuntimeError as exc:
         return _parser_error(parser, str(exc))
 
-    if args.output == "json":
-        print(render_json(candidates))
+    rendered_output = _render_candidates(args.output, candidates)
+    if args.output_file:
+        _write_output_file(Path(args.output_file), rendered_output)
+        print(f"已写入输出文件：{args.output_file}")
     elif args.output == "csv":
-        print(render_csv(candidates), end="")
-    elif args.output == "table":
-        print(render_table(candidates))
+        print(rendered_output, end="")
     else:
-        return 2
+        print(rendered_output)
 
     if args.diagnostics:
         print(_render_diagnostics(provider, len(candidates)))
 
+    return 0
+
+
+def _validate_command(parser: argparse.ArgumentParser, args) -> int:
+    try:
+        signal_date = date.fromisoformat(args.signal_date)
+        if args.end_date is not None:
+            end_date = date.fromisoformat(args.end_date)
+        else:
+            end_date = signal_date + timedelta(days=args.horizon)
+    except ValueError:
+        return _parser_error(parser, "dates must use YYYY-MM-DD format")
+
+    try:
+        config = load_config(Path(args.config))
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        return _parser_error(parser, f"failed to load config {args.config}: {exc}")
+
+    if args.top is not None:
+        config = replace(config, output=replace(config.output, top_n=args.top))
+    if args.sentiment is not None:
+        config = replace(
+            config,
+            sentiment=replace(
+                config.sentiment,
+                enabled=args.sentiment != "off",
+                mode=args.sentiment,
+            ),
+        )
+
+    try:
+        provider = _build_provider(args.provider, args.cache_dir, args.max_stocks)
+    except RuntimeError as exc:
+        return _parser_error(parser, str(exc))
+
+    try:
+        report = validate_selection(
+            config,
+            provider,
+            signal_date=signal_date.isoformat(),
+            end_date=end_date.isoformat(),
+            horizon=args.horizon,
+            allow_missing_sector=args.allow_missing_sector,
+        )
+    except RuntimeError as exc:
+        return _parser_error(parser, str(exc))
+
+    rendered_output = render_validation_report(report)
+    if args.output_file:
+        _write_output_file(Path(args.output_file), rendered_output + "\n")
+        print(f"已写入输出文件：{args.output_file}")
+    else:
+        print(rendered_output)
     return 0
 
 
@@ -113,6 +172,7 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["table", "csv", "json"],
         help="输出格式",
     )
+    run_parser.add_argument("--output-file", help="把结果写入文件")
     run_parser.add_argument("--top", type=_positive_int, help="输出前 N 个候选")
     run_parser.add_argument(
         "--cache-dir",
@@ -140,6 +200,52 @@ def _build_parser() -> argparse.ArgumentParser:
         help="情绪模块模式",
     )
 
+    validate_parser = subparsers.add_parser("validate", help="复盘验证候选表现")
+    validate_parser.add_argument(
+        "--signal-date",
+        required=True,
+        help="信号日，格式 YYYY-MM-DD",
+    )
+    validate_parser.add_argument(
+        "--end-date",
+        help="复盘截止日，格式 YYYY-MM-DD；默认使用信号日加 horizon 的自然日",
+    )
+    validate_parser.add_argument(
+        "--horizon",
+        type=_positive_int,
+        default=5,
+        help="信号日后第 N 根可用K线收益",
+    )
+    validate_parser.add_argument("--config", default="config.yaml", help="配置文件路径")
+    validate_parser.add_argument(
+        "--provider",
+        default="fixture",
+        choices=["fixture", "tushare"],
+        help="数据源：fixture 为内置样例，tushare 为真实行情",
+    )
+    validate_parser.add_argument("--top", type=_positive_int, help="验证前 N 个候选")
+    validate_parser.add_argument(
+        "--cache-dir",
+        default=".cache/stock_selection/tushare",
+        help="真实数据源缓存目录",
+    )
+    validate_parser.add_argument(
+        "--max-stocks",
+        type=_positive_int,
+        help="限制真实数据源股票数量，用于首次冒烟试跑",
+    )
+    validate_parser.add_argument(
+        "--allow-missing-sector",
+        action="store_true",
+        help="板块数据缺失时仍按趋势候选降级输出",
+    )
+    validate_parser.add_argument(
+        "--sentiment",
+        choices=["off", "keyword"],
+        help="情绪模块模式",
+    )
+    validate_parser.add_argument("--output-file", help="把复盘结果写入文件")
+
     return parser
 
 
@@ -154,6 +260,21 @@ def _parser_error(parser: argparse.ArgumentParser, message: str) -> int:
     parser.print_usage(sys.stderr)
     print(f"{parser.prog}: error: {message}", file=sys.stderr)
     return 2
+
+
+def _render_candidates(output_format: str, candidates) -> str:
+    if output_format == "json":
+        return render_json(candidates)
+    if output_format == "csv":
+        return render_csv(candidates)
+    if output_format == "table":
+        return render_table(candidates)
+    raise ValueError(f"unsupported output format: {output_format}")
+
+
+def _write_output_file(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
 
 
 def _render_diagnostics(provider, candidate_count: int) -> str:

@@ -232,7 +232,7 @@ def test_risk_scoring_penalizes_overheat_and_drawdown():
     assert any("回撤" in note for note in result.risk_notes)
 
 
-def test_entry_state_marks_recent_breakout_as_confirmation():
+def test_entry_state_marks_recent_breakout_as_extension_watch():
     bars = make_bars(start=10, step=0.12, days=59)
     bars.append(
         DailyBar(
@@ -252,13 +252,22 @@ def test_entry_state_marks_recent_breakout_as_confirmation():
         risk_result=score_risk(bars),
     )
 
-    assert result.state == EntryState.BREAKOUT_CONFIRMATION
+    assert result.state == EntryState.BREAKOUT_EXTENSION
     assert any("突破" in reason for reason in result.reasons)
 
 
-def test_entry_state_waits_for_pullback_when_strong_but_stretched():
+def test_entry_state_waits_for_ma5_pullback_when_strong_but_stretched():
     bars = make_bars(start=10, step=0.08, days=50)
-    bars.extend(make_bars(start=14, step=0.45, days=10))
+    bars.extend(make_bars(start=14, step=0.25, days=10))
+    bars[-3] = DailyBar(
+        date=bars[-3].date,
+        open=bars[-3].open,
+        high=bars[-1].close + 1.0,
+        low=bars[-3].low,
+        close=bars[-3].close,
+        volume=bars[-3].volume,
+        amount=bars[-3].amount,
+    )
 
     result = assess_entry_state(
         bars,
@@ -266,8 +275,22 @@ def test_entry_state_waits_for_pullback_when_strong_but_stretched():
         risk_result=score_risk(bars),
     )
 
-    assert result.state == EntryState.WAIT_FOR_PULLBACK
+    assert result.state == EntryState.WAIT_FOR_MA5_PULLBACK
     assert any("回踩" in reason for reason in result.reasons)
+
+
+def test_entry_state_waits_for_ma10_pullback_when_deeply_stretched():
+    bars = make_bars(start=10, step=0.05, days=50)
+    bars.extend(make_bars(start=12.5, step=0.6, days=10))
+
+    result = assess_entry_state(
+        bars,
+        trend_result=score_trend(bars),
+        risk_result=score_risk(bars),
+    )
+
+    assert result.state == EntryState.WAIT_FOR_MA10_PULLBACK
+    assert any("10 日线" in reason for reason in result.reasons)
 
 
 def test_entry_state_avoids_weak_or_insufficient_trends():

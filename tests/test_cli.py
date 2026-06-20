@@ -84,6 +84,54 @@ def test_cli_top_one_limits_json_output(capsys):
     assert len(json.loads(captured.out)) == 1
 
 
+def test_cli_can_write_run_output_to_file(tmp_path, capsys):
+    output_path = tmp_path / "outputs" / "2026-06-18.csv"
+
+    exit_code = main(
+        [
+            "run",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--output",
+            "csv",
+            "--output-file",
+            str(output_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "已写入输出文件" in captured.out
+    assert output_path.exists()
+    assert "shape_risk_score" in output_path.read_text(encoding="utf-8")
+
+
+def test_cli_validate_outputs_forward_return_summary(capsys):
+    exit_code = main(
+        [
+            "validate",
+            "--signal-date",
+            "2026-06-17",
+            "--end-date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--horizon",
+            "1",
+            "--top",
+            "2",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "复盘区间" in captured.out
+    assert "1日收益" in captured.out
+    assert "上涨比例" in captured.out
+
+
 def test_cli_sentiment_off_exits_successfully(capsys):
     exit_code = main(
         [

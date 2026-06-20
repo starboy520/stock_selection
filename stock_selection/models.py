@@ -18,8 +18,11 @@ class LeaderType(str, Enum):
 
 
 class EntryState(str, Enum):
-    BREAKOUT_CONFIRMATION = "突破确认"
-    WAIT_FOR_PULLBACK = "等待回踩"
+    BREAKOUT_EXTENSION = "突破延续观察"
+    STRONG_CONSOLIDATION = "强势横盘观察"
+    WAIT_FOR_MA5_PULLBACK = "等待5日线回踩"
+    WAIT_FOR_MA10_PULLBACK = "等待10日线回踩"
+    HIGH_ACCELERATION_RISK = "高位加速风险"
     HIGH_POSITION_RISK = "高位风险"
     WATCH = "可观察"
     AVOID = "不建议介入"

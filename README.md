@@ -37,6 +37,7 @@ stock-select run --date 2026-06-18 --provider fixture --output json
 stock-select run --date 2026-06-18 --provider fixture --output csv
 stock-select run --date 2026-06-18 --provider fixture --output table --top 1
 stock-select run --date 2026-06-18 --provider fixture --output table --sentiment off
+stock-select run --date 2026-06-18 --provider fixture --output csv --output-file outputs/2026-06-18.csv
 ```
 
 默认示例使用确定性的 `fixture` provider，便于本地验证和测试。
@@ -61,4 +62,22 @@ stock-select run --date 2026-06-18 --provider tushare --cache-dir .cache/stock_s
 
 `--max-stocks` 用于首次小规模冒烟试跑；确认数据源稳定后可以去掉，让工具扫描完整股票池。`--allow-missing-sector` 用于概念/行业数据暂时不可用时，先按真实 K 线做趋势候选降级输出。`--diagnostics` 会输出数据质量摘要，包括股票数量、K 线请求数、板块数量、板块成员映射数量和板块收益数量。新闻情绪仍是可插拔模块，真实新闻源后续可以继续接入。
 
-输出里的“入场状态”不是交易指令，只是把候选股当前形态分成 `突破确认`、`等待回踩`、`高位风险`、`可观察`、`不建议介入`，帮助区分“很强”和“位置舒服”。
+输出里的“形态风险分”只代表短线形态是否触发过热、异常放量、明显回撤等扣分项，不代表股票整体安全。
+
+输出里的“入场状态”不是交易指令，只是把候选股当前形态分成 `突破延续观察`、`强势横盘观察`、`等待5日线回踩`、`等待10日线回踩`、`高位加速风险`、`高位风险`、`可观察`、`不建议介入`，帮助区分“很强”和“位置舒服”。
+
+## 复盘验证
+
+可以用 `validate` 命令验证某个信号日候选股在后续 N 根可用 K 线后的表现：
+
+```bash
+stock-select validate --signal-date 2026-06-17 --end-date 2026-06-18 --provider fixture --horizon 1 --top 5
+```
+
+真实数据示例：
+
+```bash
+stock-select validate --signal-date 2026-06-18 --end-date 2026-06-25 --provider tushare --horizon 5 --allow-missing-sector --top 30
+```
+
+如果不传 `--end-date`，工具会默认使用“信号日 + horizon 自然日”作为截止日。A 股遇到周末或休市时，建议显式传入真实交易截止日。

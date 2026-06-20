@@ -19,7 +19,7 @@ CSV_FIELDS = [
     "leader_score",
     "leader_type",
     "sentiment_score",
-    "risk_score",
+    "shape_risk_score",
     "entry_state",
     "entry_reasons",
     "reasons",
@@ -32,7 +32,7 @@ CSV_FIELDS = [
 
 def render_table(candidates: list[Candidate]) -> str:
     lines = [
-        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 风险分 入场状态"
+        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 形态风险分 入场状态"
     ]
 
     for rank, candidate in enumerate(candidates, start=1):
@@ -103,7 +103,7 @@ def _candidate_csv_row(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_score": candidate.leader_score,
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
-        "risk_score": candidate.risk_score,
+        "shape_risk_score": candidate.risk_score,
         "entry_state": candidate.entry_assessment.state.value,
         "entry_reasons": _join_items(candidate.entry_assessment.reasons),
         "reasons": _join_items(candidate.reasons),
@@ -130,7 +130,7 @@ def _candidate_json(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_score": candidate.leader_score,
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
-        "risk_score": candidate.risk_score,
+        "shape_risk_score": candidate.risk_score,
         "entry_state": candidate.entry_assessment.state.value,
         "entry_reasons": candidate.entry_assessment.reasons,
         "reasons": candidate.reasons,

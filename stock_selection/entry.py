@@ -20,6 +20,10 @@ def assess_entry_state(
     ma10 = _average(closes[-10:])
     previous_ma5 = _average(closes[-10:-5])
     previous_high20 = max(bar.high for bar in bars[-21:-1]) if len(bars) >= 21 else 0
+    high20 = max(bar.high for bar in bars[-20:])
+    volume5 = _average([bar.volume for bar in bars[-5:]])
+    volume20 = _average([bar.volume for bar in bars[-20:]])
+    volume_ratio = volume5 / volume20 if volume20 else 0.0
 
     above_ma5 = close > ma5
     above_ma10 = close > ma10
@@ -29,6 +33,7 @@ def assess_entry_state(
     has_overheat_note = any(
         "涨幅较高" in note or "过热" in note for note in risk_result.risk_notes
     )
+    has_volume_risk = any("成交量" in note for note in risk_result.risk_notes)
 
     if trend_result.score < 55 or not above_ma5 or not ma5_up:
         return EntryAssessment(
@@ -39,13 +44,19 @@ def assess_entry_state(
     if risk_result.score < 70:
         return EntryAssessment(
             state=EntryState.HIGH_POSITION_RISK,
-            reasons=["风险分偏低，优先控制高位波动风险"],
+            reasons=["形态风险分偏低，优先控制高位波动风险"],
         )
 
-    if has_overheat_note or close_vs_ma5 > 0.06 or close_vs_ma10 > 0.10:
+    if has_overheat_note and (has_volume_risk or close_vs_ma5 > 0.12):
         return EntryAssessment(
-            state=EntryState.WAIT_FOR_PULLBACK,
-            reasons=["强势但短线偏离均线，等待回踩 5 日线或 10 日线确认承接"],
+            state=EntryState.HIGH_ACCELERATION_RISK,
+            reasons=["短线涨幅和量能同时偏热，优先识别为高位加速风险"],
+        )
+
+    if has_overheat_note or close_vs_ma10 > 0.14:
+        return EntryAssessment(
+            state=EntryState.WAIT_FOR_MA10_PULLBACK,
+            reasons=["短线偏离 10 日线较远，等待回踩 10 日线附近确认承接"],
         )
 
     if (
@@ -55,8 +66,20 @@ def assess_entry_state(
         and risk_result.score >= 70
     ):
         return EntryAssessment(
-            state=EntryState.BREAKOUT_CONFIRMATION,
-            reasons=["收盘突破近 20 日前高，趋势和风险条件同步确认"],
+            state=EntryState.BREAKOUT_EXTENSION,
+            reasons=["收盘突破近 20 日前高，继续观察突破延续质量"],
+        )
+
+    if close_vs_ma5 > 0.03:
+        return EntryAssessment(
+            state=EntryState.WAIT_FOR_MA5_PULLBACK,
+            reasons=["强势但短线偏离 5 日线，等待回踩 5 日线附近确认承接"],
+        )
+
+    if close >= high20 * 0.97 and 0.65 <= volume_ratio < 1.0:
+        return EntryAssessment(
+            state=EntryState.STRONG_CONSOLIDATION,
+            reasons=["价格贴近近 20 日高位且量能收缩，观察强势横盘后的方向选择"],
         )
 
     if above_ma5 and above_ma10 and trend_result.score >= 70:
