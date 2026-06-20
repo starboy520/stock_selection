@@ -33,6 +33,7 @@ class TushareProvider:
         self._max_stocks = max_stocks
         self._stock_symbols: list[str] = []
         self._record_cache: dict[str, list[dict[str, Any]]] = {}
+        self._daily_index_cache: dict[str, dict[str, dict[str, Any]]] = {}
         self.diagnostics = ProviderDiagnostics()
 
     def get_stocks(self) -> list[Stock]:
@@ -67,18 +68,22 @@ class TushareProvider:
         end = _parse_date(as_of) if as_of else date.today()
         start = end - timedelta(days=lookback_days * 3)
         try:
-            rows = self._cached_records(
-                f"daily_{symbol}_{end:%Y%m%d}_{lookback_days}.json",
-                lambda: self._client.daily(
-                    ts_code=_ts_code(symbol),
-                    start_date=start.strftime("%Y%m%d"),
-                    end_date=end.strftime("%Y%m%d"),
-                ),
-            )
+            rows = self._daily_records_for_symbol(symbol, start, end)
         except RuntimeError as exc:
-            self.diagnostics.daily_bar_requests += 1
-            self.diagnostics.warnings.append(f"{symbol} 日线请求失败：{exc}")
-            return []
+            self.diagnostics.warnings.append(f"{symbol} 批量日线失败，尝试单股接口：{exc}")
+            try:
+                rows = self._cached_records(
+                    f"daily_{symbol}_{end:%Y%m%d}_{lookback_days}.json",
+                    lambda: self._client.daily(
+                        ts_code=_ts_code(symbol),
+                        start_date=start.strftime("%Y%m%d"),
+                        end_date=end.strftime("%Y%m%d"),
+                    ),
+                )
+            except RuntimeError as fallback_exc:
+                self.diagnostics.daily_bar_requests += 1
+                self.diagnostics.warnings.append(f"{symbol} 日线请求失败：{fallback_exc}")
+                return []
 
         bars = [_daily_bar_from_row(row) for row in rows]
         bars = sorted(bars, key=lambda bar: bar.date)
@@ -257,6 +262,49 @@ class TushareProvider:
             if sector and symbol:
                 membership[symbol] = sector
         return membership
+
+    def _daily_records_for_symbol(
+        self,
+        symbol: str,
+        start: date,
+        end: date,
+    ) -> list[dict[str, Any]]:
+        rows: list[dict[str, Any]] = []
+        for trade_date in self._trading_dates(start, end):
+            row = self._daily_index_for_trade_date(trade_date).get(symbol)
+            if row is not None:
+                rows.append(row)
+        return rows
+
+    def _trading_dates(self, start: date, end: date) -> list[str]:
+        rows = self._cached_records(
+            f"trade_cal_{start:%Y%m%d}_{end:%Y%m%d}.json",
+            lambda: self._client.trade_cal(
+                exchange="",
+                start_date=start.strftime("%Y%m%d"),
+                end_date=end.strftime("%Y%m%d"),
+                is_open="1",
+                fields="cal_date,is_open",
+            ),
+        )
+        return [
+            str(row["cal_date"])
+            for row in rows
+            if str(row.get("is_open", "1")) in {"1", "1.0", "True", "true"}
+        ]
+
+    def _daily_index_for_trade_date(self, trade_date: str) -> dict[str, dict[str, Any]]:
+        if trade_date not in self._daily_index_cache:
+            rows = self._cached_records(
+                f"daily_trade_{trade_date}.json",
+                lambda: self._client.daily(trade_date=trade_date),
+            )
+            self._daily_index_cache[trade_date] = {
+                _symbol_from_ts_code(str(row.get("ts_code", ""))): row
+                for row in rows
+                if row.get("ts_code")
+            }
+        return self._daily_index_cache[trade_date]
 
     def _cached_records(self, filename: str, fetcher) -> list[dict[str, Any]]:
         if filename in self._record_cache:

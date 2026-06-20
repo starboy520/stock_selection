@@ -56,4 +56,6 @@ stock-select run --date 2026-06-18 --provider tushare --output table --max-stock
 stock-select run --date 2026-06-18 --provider tushare --cache-dir .cache/stock_selection/tushare --max-stocks 100 --allow-missing-sector --diagnostics
 ```
 
+日线会按交易日持久化缓存，例如 `daily_trade_20260618.json`。首次运行需要回填最近一段交易日缓存，会慢一些；相同日期区间第二次运行会直接复用本地缓存。
+
 `--max-stocks` 用于首次小规模冒烟试跑；确认数据源稳定后可以去掉，让工具扫描完整股票池。`--allow-missing-sector` 用于概念/行业数据暂时不可用时，先按真实 K 线做趋势候选降级输出。`--diagnostics` 会输出数据质量摘要，包括股票数量、K 线请求数、板块数量、板块成员映射数量和板块收益数量。新闻情绪仍是可插拔模块，真实新闻源后续可以继续接入。
