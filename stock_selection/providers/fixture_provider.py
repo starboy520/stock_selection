@@ -76,3 +76,16 @@ class FixtureProvider:
 
     def get_news(self, date: str) -> list[NewsItem]:
         return [item for item in FIXTURE_NEWS if item.date <= date]
+
+    def get_trading_days(self, start: str, end: str) -> list[str]:
+        from datetime import date, timedelta
+
+        start_date = date.fromisoformat(start)
+        end_date = date.fromisoformat(end)
+        days: list[str] = []
+        current = start_date
+        while current <= end_date:
+            if current.weekday() < 5:
+                days.append(current.isoformat())
+            current += timedelta(days=1)
+        return days
