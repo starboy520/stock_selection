@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from stock_selection.config import AppConfig
+from stock_selection.entry import assess_entry_state
 from stock_selection.filters import score_risk
 from stock_selection.leaders import score_leader
 from stock_selection.market_signals import score_market_signals
@@ -94,6 +95,7 @@ def run_selection(
             risk_result,
             leader_reasons=leader_result.reasons,
         )
+        entry_assessment = assess_entry_state(bars, trend_result, risk_result)
 
         composite_score = round(
             sector_result.score * weights["sector"]
@@ -125,6 +127,7 @@ def run_selection(
                 reasons=reasons,
                 risk_notes=risk_result.risk_notes,
                 watch_plan=watch_plan,
+                entry_assessment=entry_assessment,
             )
         )
 

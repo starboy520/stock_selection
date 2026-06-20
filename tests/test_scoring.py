@@ -1,7 +1,8 @@
 from stock_selection.config import load_config
+from stock_selection.entry import assess_entry_state
 from stock_selection.filters import score_risk
 from stock_selection.leaders import score_leader
-from stock_selection.models import DailyBar, LeaderType, NewsItem
+from stock_selection.models import DailyBar, EntryState, LeaderType, NewsItem
 from stock_selection.providers.fixture_data import make_bars
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.sectors import score_sector
@@ -229,3 +230,54 @@ def test_risk_scoring_penalizes_overheat_and_drawdown():
     assert result.score < 100
     assert any("近 10 日涨幅" in note for note in result.risk_notes)
     assert any("回撤" in note for note in result.risk_notes)
+
+
+def test_entry_state_marks_recent_breakout_as_confirmation():
+    bars = make_bars(start=10, step=0.12, days=59)
+    bars.append(
+        DailyBar(
+            date="2026-06-18",
+            open=17.6,
+            high=18.2,
+            low=17.0,
+            close=18.0,
+            volume=180_000_000,
+            amount=2_000_000_000,
+        )
+    )
+
+    result = assess_entry_state(
+        bars,
+        trend_result=score_trend(bars),
+        risk_result=score_risk(bars),
+    )
+
+    assert result.state == EntryState.BREAKOUT_CONFIRMATION
+    assert any("突破" in reason for reason in result.reasons)
+
+
+def test_entry_state_waits_for_pullback_when_strong_but_stretched():
+    bars = make_bars(start=10, step=0.08, days=50)
+    bars.extend(make_bars(start=14, step=0.45, days=10))
+
+    result = assess_entry_state(
+        bars,
+        trend_result=score_trend(bars),
+        risk_result=score_risk(bars),
+    )
+
+    assert result.state == EntryState.WAIT_FOR_PULLBACK
+    assert any("回踩" in reason for reason in result.reasons)
+
+
+def test_entry_state_avoids_weak_or_insufficient_trends():
+    bars = make_bars(start=30, step=-0.2, days=60)
+
+    result = assess_entry_state(
+        bars,
+        trend_result=score_trend(bars),
+        risk_result=score_risk(bars),
+    )
+
+    assert result.state == EntryState.AVOID
+    assert any("趋势" in reason for reason in result.reasons)

@@ -20,6 +20,8 @@ CSV_FIELDS = [
     "leader_type",
     "sentiment_score",
     "risk_score",
+    "entry_state",
+    "entry_reasons",
     "reasons",
     "risk_notes",
     "observation_conditions",
@@ -30,7 +32,7 @@ CSV_FIELDS = [
 
 def render_table(candidates: list[Candidate]) -> str:
     lines = [
-        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 风险分"
+        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 风险分 入场状态"
     ]
 
     for rank, candidate in enumerate(candidates, start=1):
@@ -48,9 +50,11 @@ def render_table(candidates: list[Candidate]) -> str:
                     candidate.leader_type.value,
                     _score(candidate.sentiment_score),
                     _score(candidate.risk_score),
+                    candidate.entry_assessment.state.value,
                 ]
             )
         )
+        lines.append(f"入场判断：{_join_items(candidate.entry_assessment.reasons)}")
         lines.append(f"理由：{_join_items(candidate.reasons)}")
         if candidate.risk_notes:
             lines.append(f"风险提示：{_join_items(candidate.risk_notes)}")
@@ -100,6 +104,8 @@ def _candidate_csv_row(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
         "risk_score": candidate.risk_score,
+        "entry_state": candidate.entry_assessment.state.value,
+        "entry_reasons": _join_items(candidate.entry_assessment.reasons),
         "reasons": _join_items(candidate.reasons),
         "risk_notes": _join_items(candidate.risk_notes),
         "observation_conditions": _join_items(
@@ -125,6 +131,8 @@ def _candidate_json(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
         "risk_score": candidate.risk_score,
+        "entry_state": candidate.entry_assessment.state.value,
+        "entry_reasons": candidate.entry_assessment.reasons,
         "reasons": candidate.reasons,
         "risk_notes": candidate.risk_notes,
         "watch_plan": {
