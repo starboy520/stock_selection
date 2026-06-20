@@ -95,7 +95,7 @@ class TushareProvider:
 
         for row in rows:
             symbol = _symbol_from_ts_code(str(row.get("ts_code", "")))
-            concept = str(row.get("concept_name", "")).strip()
+            concept = _sector_name_from_concept_row(row)
             if symbol and concept and symbol not in membership:
                 membership[symbol] = concept
 
@@ -257,6 +257,14 @@ def _daily_returns(bars: list[DailyBar]) -> list[float]:
             continue
         returns.append(current.close / previous.close - 1)
     return returns
+
+
+def _sector_name_from_concept_row(row: dict[str, Any]) -> str:
+    for field in ("concept_name", "theme_name", "industry", "theme_code"):
+        value = str(row.get(field, "")).strip()
+        if value:
+            return value
+    return ""
 
 
 def _average_aligned_returns(member_returns: list[list[float]]) -> list[float]:

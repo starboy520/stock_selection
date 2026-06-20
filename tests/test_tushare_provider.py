@@ -147,6 +147,26 @@ def test_tushare_provider_maps_concept_membership():
     assert membership["300001"] == "机器人"
 
 
+def test_tushare_provider_accepts_dc_concept_cons_industry_field():
+    class DcConceptShapeClient(FakeTushareClient):
+        def dc_concept_cons(self, fields):
+            return [
+                {
+                    "ts_code": "000001.SZ",
+                    "name": "平安银行",
+                    "theme_code": "000008.DC",
+                    "industry": "银行",
+                    "reason": "测试",
+                }
+            ]
+
+    provider = TushareProvider(client=DcConceptShapeClient())
+
+    membership = provider.get_sector_membership()
+
+    assert membership["000001"] == "银行"
+
+
 def test_tushare_provider_computes_sector_returns_from_members():
     provider = TushareProvider(client=FakeTushareClient(), max_stocks=2)
     provider.get_stocks()
