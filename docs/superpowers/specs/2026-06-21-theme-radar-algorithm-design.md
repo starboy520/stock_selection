@@ -827,6 +827,602 @@ AI 算力
 - 解释：核心标的仍有辨识度，但后排承接减弱，内部一致性下降。题材未必退潮，但需要观察分歧后的承接质量。
 ```
 
+## 算法 v2 修订：映射函数、动态权重与状态机约束
+
+前文定义了题材雷达的判断语言。v2 修订补充“如何从证据算出判断”，重点解决：
+
+- 七个指标如何正交化。
+- 指标如何映射到趋势阶段、风险温度和边际变化。
+- 多个阶段证据同时成立时如何裁决。
+- 如何避免状态每日横跳。
+- 如何避免市场确认过度滞后，导致题材雷达变成追涨确认器。
+
+核心思想：
+
+```text
+原始证据 -> 正交化基础指标 -> 条件/残差派生指标 -> 状态机裁决 -> 三元组一致性校验
+```
+
+### 指标正交化
+
+七个指标不能直接平铺相加。第一版应拆成基础指标和派生指标。
+
+基础指标：
+
+- `message_score`：消息本身的交易价值。
+- `spread_score`：传播热度和叙事一致性。
+- `market_score`：市场是否真的交易该题材。
+- `position_score`：题材已被交易和兑现的程度。
+
+派生指标：
+
+- `fatigue_score`：消息和市场反馈之间的钝化残差。
+- `divergence_pressure`：当日或当窗口内部分歧压力。
+- `divergence_resolution`：分歧是否已被后续交易确认。
+- `diffusion_breadth`：扩散广度。
+- `diffusion_quality`：扩散质量。
+
+`diffusion_score` 不再作为单一单调指标。扩散本身可能是良性，也可能是末端补涨：
+
+```text
+核心强 + 扩散广 = 良性扩散
+核心弱 + 扩散广 = 末端扩散
+```
+
+因此：
+
+- `diffusion_breadth` 描述扩散事实。
+- `diffusion_quality` 结合核心池状态、市场确认和位置判断扩散质量。
+
+### message_score 拆分
+
+固定来源权重不足以衡量消息价值。同一来源下，不同内容的边际信息量差异很大。
+
+`message_score` 应拆成：
+
+```text
+message_score =
+  source_hardness
++ information_delta
++ specificity
++ impact_scope
++ direction_clarity
+```
+
+其中：
+
+- `source_hardness`：来源硬度，规则可算。
+- `information_delta`：边际信息量，允许 LLM 在限定区间内评估。
+- `specificity`：明确性，规则和 LLM 共同判断。
+- `impact_scope`：影响范围，规则和 LLM 共同判断。
+- `direction_clarity`：方向清晰度，规则和 LLM 共同判断。
+
+LLM 不能直接拍总分，但可以在受限字段里评估纯规则难以判断的语义项，例如“这条消息相对历史是否真的提供了新增变量”。
+
+### fatigue_score 残差定义
+
+钝化不是因为没有利好，而是因为新增利好无法继续提升市场反馈。
+
+`fatigue_score` 应显式定义为残差：
+
+```text
+fatigue_raw = expected_market_response - actual_market_response
+```
+
+其中：
+
+```text
+expected_market_response = f(message_score, spread_score, previous_market_score)
+actual_market_response = current_market_score
+```
+
+第一版可使用简化形式：
+
+```text
+expected_market_response =
+  0.45 * message_score
++ 0.25 * spread_score
++ 0.20 * previous_market_score
+```
+
+再结合位置放大器：
+
+```text
+fatigue_score = max(0, fatigue_raw) * position_multiplier
+```
+
+位置放大器示例：
+
+- 低位：`0.8`。
+- 中位：`1.0`。
+- 高位：`1.2`。
+- 极高：`1.4`。
+
+含义：
+
+```text
+同样的“利好不涨”，低位可能只是市场未发现；高位更像兑现或钝化。
+```
+
+新发酵阶段需要抑制钝化误判。如果历史无该题材或题材冷却较久，并且 `information_delta` 高，则市场确认不足不应立即视为钝化，`fatigue_score` 应设置上限或降权。
+
+旧消息再包装需要额外处理：
+
+```text
+spread_score 高 + information_delta 低 + market_score 低
+=> fatigue_score 上升
+```
+
+核心原则：
+
+```text
+钝化是退潮的压力信号，承接失败才是退潮的确认信号。
+```
+
+### divergence 的延迟确认
+
+分歧不是坏事，分歧后的承接才决定阶段。
+
+因此分歧应拆成：
+
+- `divergence_pressure`：当日分歧压力。
+- `divergence_resolution`：分歧确认结果。
+
+`divergence_resolution` 取值：
+
+- `unknown`：尚未确认。
+- `absorbed`：分歧被承接吸收。
+- `failed`：分歧后承接失败。
+
+当日只能判断分歧压力，不能直接终判退潮。
+
+示例：
+
+```text
+divergence_pressure 高
+core_pool 尚未承接失败
+=> 趋势阶段暂不直接切退潮
+=> pending_divergence = true
+```
+
+后续交易验证：
+
+```text
+核心池恢复 active
+=> divergence_resolution = absorbed
+
+核心池转 fading 且 market_score 继续下降
+=> divergence_resolution = failed
+```
+
+### 动态权重模式
+
+不同题材阶段使用不同证据权重。
+
+不是固定使用：
+
+```text
+市场确认 > 核心池 > 消息强度 > 传播热度
+```
+
+而是按生命周期动态切换。
+
+四种权重模式：
+
+```text
+discovery     发现模式
+confirmation  确认模式
+risk          风险模式
+repair        修复模式
+```
+
+#### discovery 发现模式
+
+适用于：
+
+- 历史无题材。
+- 题材冷却较久。
+- 冷却题材出现强新变量。
+
+权重重点：
+
+```text
+information_delta / message_score > spread_score > market_score
+```
+
+约束：
+
+- `position_score` 不能过高。
+- 若 `spread_score` 极高，风险温度至少中。
+- 如果题材刚从退潮中来，不直接判新发酵，优先判修复预期或待确认。
+
+#### confirmation 确认模式
+
+适用于：
+
+- 历史阶段为新发酵。
+- 历史阶段为主升确认。
+
+权重重点：
+
+```text
+market_score / core_pool > message_score > spread_score
+```
+
+主升确认必须有市场证据，否则只是消息强。
+
+#### risk 风险模式
+
+适用于：
+
+- 历史阶段为主升确认且位置升高。
+- 历史阶段为高位加速。
+- 历史阶段为补涨扩散。
+
+权重重点：
+
+```text
+position_score
+fatigue_score
+divergence_pressure
+core_pool 状态变化
+market_score 变化
+```
+
+在高位阶段，A/B 不再是简单加分项，而是风险背景：
+
+```text
+强消息 + 高传播 + 市场反馈变弱
+=> 钝化和兑现风险上升
+```
+
+#### repair 修复模式
+
+适用于：
+
+- 历史阶段为退潮风险。
+- 历史阶段为冷却观察但有资金回流。
+- 历史存在 pending divergence。
+
+权重重点：
+
+```text
+market rebound
+core_pool 恢复
+fatigue_score 下降
+新增催化
+```
+
+修复不能只靠消息，必须看市场承接恢复。
+
+### daily 与 weekend 权重差异
+
+`daily` 和 `weekend` 不能共用完全相同的阈值。
+
+`daily` 更重视：
+
+- 当日市场确认。
+- 核心池状态。
+- 涨停、炸板、成交额。
+- 当日边际变化。
+
+`weekend` 更重视：
+
+- 周末新增消息。
+- 传播热度。
+- 下周预期差。
+- 上周五市场位置。
+- 历史阶段。
+
+周末没有新的 A 股交易反馈，因此：
+
+- 可以发现新发酵。
+- 可以提高风险温度。
+- 可以标记传播升温。
+- 可以生成下周观察点。
+- 不应轻易把退潮风险改成主升确认。
+- 不应轻易把主升确认改成退潮风险，除非有强负面或监管信号。
+
+示例：
+
+```text
+周五：退潮风险
+周末：强利好发酵
+
+不直接改为：主升确认
+更合理：分歧修复预期 / 新催化待市场确认
+```
+
+### 趋势阶段短路决策树
+
+趋势阶段不并列打分后取最高，而是按优先级短路裁决。
+
+推荐顺序：
+
+```text
+0. 数据质量 / 冷启动
+1. 新发酵特判
+2. 退潮风险
+3. 高位加速
+4. 补涨扩散
+5. 分歧修复
+6. 主升确认
+7. 冷却观察
+```
+
+#### 0. 数据质量 / 冷启动
+
+如果历史状态缺失、D 类市场数据缺失、核心池为空、消息源不足或窗口不完整，应降低置信度。
+
+低置信度时不跳过题材，但输出必须标记：
+
+```text
+置信度：低
+原因：历史状态不足 / 市场确认数据不足 / 核心池为空
+```
+
+#### 1. 新发酵特判
+
+适用条件：
+
+- 历史无该题材。
+- 题材已冷却较久。
+- 旧题材出现明确新变量。
+
+判断重点：
+
+- `message_score` 高。
+- `information_delta` 高。
+- `position_score` 低到中。
+- `fatigue_score` 低。
+
+`market_score` 可以低，因为市场未充分确认正是新发酵的特征。
+
+#### 2. 退潮风险
+
+优先级高于主升确认，用于防止算法滞后。
+
+触发条件：
+
+- `fatigue_score` 高。
+- 核心池从 `active` 转为 `fading`。
+- `market_score` 明显下降。
+- 高位利好不涨。
+- `divergence_resolution = failed`。
+- 监管、异动或明确负面信号出现。
+
+仅有 `divergence_pressure` 高但尚未承接失败时，不应直接切退潮，可输出 `pending_divergence`。
+
+#### 3. 高位加速
+
+判断条件：
+
+- `position_score` 高。
+- `market_score` 高。
+- 核心池 `active`。
+- `spread_score` 高。
+- `fatigue_score` 不高。
+- `divergence_pressure` 低到中。
+
+高位加速不是“高位 + 热度”，而是“高位 + 资金继续追逐 + 一致性增强 + 尚未明显钝化”。
+
+#### 4. 补涨扩散
+
+判断条件：
+
+- `diffusion_breadth` 高。
+- 新增补涨核心或分支核心。
+- 核心池至少部分 `active`。
+
+如果核心池弱、钝化高，则不能判正常补涨扩散，而应转向退潮风险或末端扩散风险。
+
+#### 5. 分歧修复
+
+判断条件：
+
+- 历史处于分歧、退潮或冷却。
+- `market_score` 回升。
+- 核心池从 `fading` 或 `watch` 回到 `active`。
+- `fatigue_score` 下降。
+- 有新增催化或旧催化重新有效。
+
+从退潮风险到分歧修复需要更强确认，不能只靠单日反弹。
+
+#### 6. 主升确认
+
+主升确认不是默认报喜标签，而是在前面风险分支都没有触发后才进入。
+
+判断条件：
+
+- `market_score` 高。
+- 核心池 `active`。
+- 板块整体强于大盘。
+- 消息有支撑或历史催化仍有效。
+- `fatigue_score` 不高。
+- 未触发高位加速。
+- 未触发分歧待确认。
+
+#### 7. 冷却观察
+
+兜底阶段。
+
+判断条件：
+
+- `message_score` 下降。
+- `spread_score` 下降。
+- `market_score` 不强。
+- 没有明显负反馈。
+- 没有新变量。
+
+### 滞回机制
+
+状态机必须有滞回，避免阶段每日横跳。
+
+原则：
+
+```text
+进入一个更强或更危险阶段，需要满足进入阈值；
+退出该阶段，需要满足不同的退出阈值或连续确认。
+```
+
+示例：
+
+```text
+进入退潮风险：
+fatigue_score 高
+或 core_pool fading 明确
+或 market_score 连续下降
+
+退出退潮风险：
+fatigue_score 降到低/中
+且 market_score 回升
+且 core_pool 至少 watch/active
+```
+
+从退潮风险恢复应更严格，因为退潮后的一日反抽很常见。
+
+pending 标记用于无法当天终判的情形：
+
+- `pending_divergence`：分歧压力升高，承接待确认。
+- `pending_fatigue`：钝化压力升高，但核心尚未承接失败。
+- `pending_repair`：周末或单日消息修复，市场承接待确认。
+
+### 风险温度阶段约束
+
+风险温度不是完全独立计算，必须受趋势阶段约束。
+
+阶段约束示例：
+
+- 高位加速：风险温度至少高。
+- 退潮风险：风险温度至少中，通常高。
+- 新发酵：风险温度通常低或中，除非传播过热或历史高位。
+- 冷却观察：风险温度通常低或中，除非有负反馈残留。
+
+这样避免输出自相矛盾的状态：
+
+```text
+退潮风险 + 风险低
+高位加速 + 风险低
+```
+
+### 边际变化与阶段转移一致性
+
+边际变化服务于解释阶段转移，不应与趋势阶段互相打架。
+
+原则：
+
+```text
+边际变化优先由阶段转移推导；
+阶段不变时，再由指标变化补充。
+```
+
+为了处理冲突，输出拆成：
+
+- `primary_marginal_change`：主边际变化。
+- `secondary_signals`：次级信号。
+- `confirmation_status`：`confirmed` 或 `pending`。
+
+示例：
+
+```text
+主升确认 -> 退潮风险
+但 message_score 上升
+
+primary_marginal_change：钝化
+secondary_signals：消息继续增强但市场未确认
+```
+
+常见阶段转移映射：
+
+- 无历史 -> 新发酵：新出现。
+- 冷却观察 -> 新发酵：新出现或增强。
+- 新发酵 -> 主升确认：增强。
+- 主升确认 -> 高位加速：增强但风险升温。
+- 主升确认 -> 补涨扩散：扩散。
+- 主升确认 -> 退潮风险：钝化、分歧或减弱。
+- 退潮风险 -> 分歧修复：修复。
+- 分歧修复 -> 主升确认：修复确认或增强。
+
+同阶段时，再根据指标变化补充：
+
+- `fatigue_score` 明显上升：钝化。
+- `divergence_pressure` 明显上升：分歧。
+- `diffusion_breadth` 明显上升：扩散。
+- `message_score` 和 `market_score` 同升：增强。
+- 多项指标下降：减弱。
+
+风险信号优先级应高于报喜信号，防止报告只强调增强而忽略钝化和分歧。
+
+### 完整算法表达
+
+v2 算法可概括为：
+
+```text
+evidence = normalize(A, B, D)
+
+themes = recall_themes(evidence, taxonomy)
+
+base_scores = compute_base_scores(themes, evidence)
+
+derived_scores = compute_derived_scores(
+  base_scores,
+  previous_state,
+  core_pool,
+  window
+)
+
+mode = select_mode(previous_state, window, history_age)
+
+stage = decide_stage_with_short_circuit(
+  mode,
+  base_scores,
+  derived_scores,
+  previous_state
+)
+
+risk = constrain_risk_temperature(
+  stage,
+  position_score,
+  fatigue_score,
+  divergence_pressure,
+  spread_score,
+  negative_evidence
+)
+
+marginal_change = derive_primary_change(
+  previous_stage,
+  stage,
+  score_delta
+)
+
+result = consistency_check(
+  stage,
+  risk,
+  marginal_change,
+  secondary_signals
+)
+```
+
+最终输出从三元组扩展为：
+
+```text
+趋势阶段
+风险温度
+主边际变化
+确认状态
+置信度
+次级信号
+```
+
+v2 核心总结：
+
+```text
+指标先正交，阶段再裁决。
+早期重消息差，中期重市场确认，高位重钝化分歧。
+钝化是压力，承接失败才是退潮确认。
+边际变化服务于阶段转移，冲突信号保留为次级信息。
+```
+
 ## 后续详细设计方向
 
 算法设计确认后，再进入工程详细设计。后续需要细化：
