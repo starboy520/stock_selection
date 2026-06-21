@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from collections.abc import Sequence
 from dataclasses import replace
@@ -14,7 +15,11 @@ from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
 from stock_selection.report import render_csv, render_json, render_table
-from stock_selection.validation import render_validation_report, validate_selection
+from stock_selection.validation import (
+    build_signal_samples,
+    render_validation_report,
+    validate_selection,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -113,6 +118,11 @@ def _validate_command(parser: argparse.ArgumentParser, args) -> int:
         )
 
     try:
+        group_by = _parse_group_by(args.group_by)
+    except ValueError as exc:
+        return _parser_error(parser, str(exc))
+
+    try:
         provider = _build_provider(args.provider, args.cache_dir, args.max_stocks)
     except RuntimeError as exc:
         return _parser_error(parser, str(exc))
@@ -125,11 +135,21 @@ def _validate_command(parser: argparse.ArgumentParser, args) -> int:
             end_date=end_date.isoformat(),
             horizon=args.horizon,
             allow_missing_sector=args.allow_missing_sector,
+            target_return=args.target_return,
+            group_by=group_by,
         )
     except RuntimeError as exc:
         return _parser_error(parser, str(exc))
 
     rendered_output = render_validation_report(report)
+    if args.sample_file:
+        sample_output = json.dumps(
+            build_signal_samples(report),
+            ensure_ascii=False,
+            indent=2,
+        )
+        _write_output_file(Path(args.sample_file), sample_output + "\n")
+        print(f"已写入信号样本文件：{args.sample_file}")
     if args.output_file:
         _write_output_file(Path(args.output_file), rendered_output + "\n")
         print(f"已写入输出文件：{args.output_file}")
@@ -244,6 +264,17 @@ def _build_parser() -> argparse.ArgumentParser:
         choices=["off", "keyword"],
         help="情绪模块模式",
     )
+    validate_parser.add_argument(
+        "--target-return",
+        type=float,
+        default=0.03,
+        help="目标成功率阈值，例如 0.03 表示未来窗口最高涨幅达到 3%",
+    )
+    validate_parser.add_argument(
+        "--group-by",
+        help="逗号分隔分组字段：entry_state,leader_type,sector",
+    )
+    validate_parser.add_argument("--sample-file", help="把复盘信号样本写入 JSON 文件")
     validate_parser.add_argument("--output-file", help="把复盘结果写入文件")
 
     return parser
@@ -254,6 +285,20 @@ def _positive_int(value: str) -> int:
     if parsed < 1:
         raise argparse.ArgumentTypeError("--top must be at least 1")
     return parsed
+
+
+def _parse_group_by(value: str | None) -> list[str]:
+    if not value:
+        return []
+    allowed = {"entry_state", "leader_type", "sector"}
+    fields = [field.strip() for field in value.split(",") if field.strip()]
+    invalid_fields = [field for field in fields if field not in allowed]
+    if invalid_fields:
+        raise ValueError(
+            "--group-by only supports entry_state, leader_type, sector; "
+            f"invalid: {', '.join(invalid_fields)}"
+        )
+    return fields
 
 
 def _parser_error(parser: argparse.ArgumentParser, message: str) -> int:

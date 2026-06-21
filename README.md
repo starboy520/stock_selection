@@ -65,6 +65,7 @@ stock-select run --date 2026-06-18 --provider tushare --cache-dir .cache/stock_s
 输出里的“形态风险分”只代表短线形态是否触发过热、异常放量、明显回撤等扣分项，不代表股票整体安全。
 
 输出里的“入场状态”不是交易指令，只是把候选股当前形态分成 `突破延续观察`、`强势横盘观察`、`等待5日线回踩`、`等待10日线回踩`、`高位加速风险`、`高位风险`、`可观察`、`不建议介入`，帮助区分“很强”和“位置舒服”。
+
 ## 复盘验证
 
 可以用 `validate` 命令验证某个信号日候选股在后续 N 根可用 K 线后的表现：
@@ -80,3 +81,22 @@ stock-select validate --signal-date 2026-06-18 --end-date 2026-06-25 --provider 
 ```
 
 如果不传 `--end-date`，工具会默认使用“信号日 + horizon 自然日”作为截止日。A 股遇到周末或休市时，建议显式传入真实交易截止日。
+
+复盘输出包含两类成功率：
+
+- `宽松成功率`：信号日后第 N 根 K 线收盘价高于信号日收盘价。
+- `目标成功率`：信号日后 N 根 K 线窗口内，盘中最高涨幅达到 `--target-return`，默认 3%。
+
+可以按入场状态、龙头类型、板块做分组统计，并把每次复盘样本保存成 JSON，后续用于累计样本和计算策略成功率：
+
+```bash
+stock-select validate \
+  --signal-date 2026-06-18 \
+  --end-date 2026-06-25 \
+  --provider tushare \
+  --horizon 5 \
+  --allow-missing-sector \
+  --top 30 \
+  --group-by entry_state,leader_type,sector \
+  --sample-file outputs/signals/2026-06-18-h5.json
+```

@@ -130,6 +130,46 @@ def test_cli_validate_outputs_forward_return_summary(capsys):
     assert "复盘区间" in captured.out
     assert "1日收益" in captured.out
     assert "上涨比例" in captured.out
+    assert "宽松成功率" in captured.out
+    assert "目标成功率" in captured.out
+
+
+def test_cli_validate_can_group_and_save_signal_samples(tmp_path, capsys):
+    sample_path = tmp_path / "signals" / "2026-06-17.json"
+
+    exit_code = main(
+        [
+            "validate",
+            "--signal-date",
+            "2026-06-17",
+            "--end-date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--horizon",
+            "1",
+            "--top",
+            "2",
+            "--group-by",
+            "entry_state,leader_type,sector",
+            "--sample-file",
+            str(sample_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "按入场状态" in captured.out
+    assert "按龙头类型" in captured.out
+    assert "按板块" in captured.out
+    assert sample_path.exists()
+    payload = json.loads(sample_path.read_text(encoding="utf-8"))
+    assert payload["signal_date"] == "2026-06-17"
+    assert payload["horizon"] == 1
+    assert payload["samples"]
+    assert {"wide_success", "target_success", "forward_return"} <= set(
+        payload["samples"][0]
+    )
 
 
 def test_cli_sentiment_off_exits_successfully(capsys):
