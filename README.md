@@ -111,6 +111,8 @@ stock-select validate \
 
 `daily` 命令用于每天盘后自动完成当日选股、到期复盘样本补齐和汇总报告更新。它默认使用 `tushare` 数据源：
 
+完整部署步骤见 [每日自动选股部署文档](docs/daily_automation_deployment.md)。
+
 ```bash
 python3 -m stock_selection.cli daily \
   --date auto \
