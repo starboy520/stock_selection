@@ -172,6 +172,74 @@ def test_cli_validate_can_group_and_save_signal_samples(tmp_path, capsys):
     )
 
 
+def test_cli_daily_defaults_provider_to_tushare(monkeypatch, tmp_path, capsys):
+    import stock_selection.cli as cli
+
+    seen = {}
+
+    def fake_build_provider(name, cache_dir, max_stocks):
+        seen["provider"] = name
+        raise RuntimeError("stop after provider selection")
+
+    monkeypatch.setattr(cli, "_build_provider", fake_build_provider)
+
+    exit_code = main(
+        [
+            "daily",
+            "--date",
+            "2026-06-18",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert seen["provider"] == "tushare"
+    assert "stop after provider selection" in captured.err
+
+
+def test_cli_daily_writes_outputs_with_fixture(tmp_path, capsys):
+    exit_code = main(
+        [
+            "daily",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--output-dir",
+            str(tmp_path),
+            "--horizons",
+            "1",
+            "--top",
+            "2",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "每日任务" in captured.out
+    assert (tmp_path / "daily" / "2026-06-18-selection.json").exists()
+    assert (tmp_path / "daily" / "2026-06-18-selection.md").exists()
+    assert (tmp_path / "reports" / "validation-summary.md").exists()
+
+
+def test_cli_daily_reports_provider_error_without_traceback(monkeypatch, capsys):
+    import stock_selection.cli as cli
+
+    def raise_provider_error(name, cache_dir, max_stocks):
+        raise RuntimeError("Tushare request failed: daily unavailable")
+
+    monkeypatch.setattr(cli, "_build_provider", raise_provider_error)
+
+    exit_code = main(["daily", "--date", "2026-06-18"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "daily unavailable" in captured.err
+    assert "Traceback" not in captured.err
+
+
 def test_cli_sentiment_off_exits_successfully(capsys):
     exit_code = main(
         [

@@ -14,7 +14,7 @@ from stock_selection.models import (
 )
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
-from stock_selection.report import render_csv, render_json, render_table
+from stock_selection.report import render_csv, render_json, render_markdown, render_table
 
 
 class RaisingNewsProvider(FixtureProvider):
@@ -270,3 +270,15 @@ def test_report_outputs_include_scores_reasons_and_watch_plan():
     assert watch_plan["observation_conditions"]
     assert watch_plan["risk_lines"]
     assert watch_plan["invalidation_conditions"]
+
+
+def test_markdown_report_keeps_summary_table_before_details():
+    config = load_config("config.yaml")
+    provider = FixtureProvider()
+    candidates = run_selection(config, provider, date="2026-06-18")
+
+    markdown = render_markdown(candidates[:2])
+
+    second_row_index = markdown.index("|2|")
+    first_detail_index = markdown.index("## 1.")
+    assert second_row_index < first_detail_index

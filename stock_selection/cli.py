@@ -11,6 +11,7 @@ from pathlib import Path
 import yaml
 
 from stock_selection.config import load_config
+from stock_selection.daily import DailyOptions, run_daily
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.providers.tushare_provider import TushareProvider
 from stock_selection.ranking import run_selection
@@ -34,6 +35,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return _run_command(parser, args)
     if args.command == "validate":
         return _validate_command(parser, args)
+    if args.command == "daily":
+        return _daily_command(parser, args)
     return 2
 
 
@@ -158,6 +161,63 @@ def _validate_command(parser: argparse.ArgumentParser, args) -> int:
     return 0
 
 
+def _daily_command(parser: argparse.ArgumentParser, args) -> int:
+    if args.date == "auto":
+        run_date = date.today().isoformat()
+    else:
+        try:
+            run_date = date.fromisoformat(args.date).isoformat()
+        except ValueError:
+            return _parser_error(parser, "--date must be auto or YYYY-MM-DD")
+
+    try:
+        horizons = _parse_horizons(args.horizons)
+        group_by = _parse_group_by(args.group_by)
+    except ValueError as exc:
+        return _parser_error(parser, str(exc))
+
+    try:
+        config = load_config(Path(args.config))
+    except (OSError, KeyError, TypeError, ValueError, yaml.YAMLError) as exc:
+        return _parser_error(parser, f"failed to load config {args.config}: {exc}")
+
+    if args.sentiment is not None:
+        config = replace(
+            config,
+            sentiment=replace(
+                config.sentiment,
+                enabled=args.sentiment != "off",
+                mode=args.sentiment,
+            ),
+        )
+
+    try:
+        provider = _build_provider(args.provider, args.cache_dir, args.max_stocks)
+    except RuntimeError as exc:
+        return _parser_error(parser, str(exc))
+
+    try:
+        result = run_daily(
+            config,
+            provider,
+            DailyOptions(
+                run_date=run_date,
+                output_dir=Path(args.output_dir),
+                horizons=horizons,
+                top=args.top,
+                target_return=args.target_return,
+                group_by=group_by,
+                allow_missing_sector=args.allow_missing_sector,
+                force=args.force,
+            ),
+        )
+    except RuntimeError as exc:
+        return _parser_error(parser, str(exc))
+
+    print(_render_daily_result(result))
+    return 0
+
+
 def _build_provider(
     name: str,
     cache_dir: str | None = None,
@@ -277,6 +337,67 @@ def _build_parser() -> argparse.ArgumentParser:
     validate_parser.add_argument("--sample-file", help="把复盘信号样本写入 JSON 文件")
     validate_parser.add_argument("--output-file", help="把复盘结果写入文件")
 
+    daily_parser = subparsers.add_parser("daily", help="运行每日选股和复盘任务")
+    daily_parser.add_argument(
+        "--date",
+        default="auto",
+        help="运行日期，auto 或 YYYY-MM-DD；默认 auto",
+    )
+    daily_parser.add_argument("--config", default="config.yaml", help="配置文件路径")
+    daily_parser.add_argument(
+        "--provider",
+        default="tushare",
+        choices=["fixture", "tushare"],
+        help="数据源：默认 tushare；fixture 用于测试和演示",
+    )
+    daily_parser.add_argument(
+        "--horizons",
+        default="1,3,5",
+        help="逗号分隔复盘周期，例如 1,3,5",
+    )
+    daily_parser.add_argument("--top", type=_positive_int, help="输出前 N 个候选")
+    daily_parser.add_argument(
+        "--target-return",
+        type=float,
+        default=0.03,
+        help="目标成功率阈值，例如 0.03 表示未来窗口最高涨幅达到 3%",
+    )
+    daily_parser.add_argument(
+        "--group-by",
+        default="entry_state,leader_type,sector",
+        help="逗号分隔分组字段：entry_state,leader_type,sector",
+    )
+    daily_parser.add_argument(
+        "--output-dir",
+        default="outputs",
+        help="每日结果输出目录",
+    )
+    daily_parser.add_argument(
+        "--cache-dir",
+        default=".cache/stock_selection/tushare",
+        help="真实数据源缓存目录",
+    )
+    daily_parser.add_argument(
+        "--max-stocks",
+        type=_positive_int,
+        help="限制真实数据源股票数量，用于首次冒烟试跑",
+    )
+    daily_parser.add_argument(
+        "--allow-missing-sector",
+        action="store_true",
+        help="板块数据缺失时仍按趋势候选降级输出",
+    )
+    daily_parser.add_argument(
+        "--sentiment",
+        choices=["off", "keyword"],
+        help="情绪模块模式",
+    )
+    daily_parser.add_argument(
+        "--force",
+        action="store_true",
+        help="重新生成已存在的 daily 和 signals 文件",
+    )
+
     return parser
 
 
@@ -299,6 +420,21 @@ def _parse_group_by(value: str | None) -> list[str]:
             f"invalid: {', '.join(invalid_fields)}"
         )
     return fields
+
+
+def _parse_horizons(value: str) -> list[int]:
+    horizons: list[int] = []
+    for item in value.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        horizon = int(item)
+        if horizon < 1:
+            raise ValueError("--horizons values must be at least 1")
+        horizons.append(horizon)
+    if not horizons:
+        raise ValueError("--horizons must include at least one value")
+    return horizons
 
 
 def _parser_error(parser: argparse.ArgumentParser, message: str) -> int:
@@ -347,6 +483,22 @@ def _render_diagnostics(provider, candidate_count: int) -> str:
         hidden_count = len(_unique_items(warnings)) - len(visible_warnings)
         if hidden_count > 0:
             lines.append(f"另有 {hidden_count} 条警告未显示")
+    return "\n".join(lines)
+
+
+def _render_daily_result(result) -> str:
+    lines = [f"每日任务：{result.run_date}"]
+    if result.selection_written:
+        lines.append("当日选股：已生成")
+    elif result.skipped_reason:
+        lines.append(f"当日选股：跳过，{result.skipped_reason}")
+    else:
+        lines.append("当日选股：已存在，跳过")
+    lines.append(
+        f"复盘样本：新增 {len(result.validation_written)} 个，"
+        f"跳过 {len(result.validation_skipped)} 个"
+    )
+    lines.append(f"汇总报告：已更新 {result.summary_path}")
     return "\n".join(lines)
 
 

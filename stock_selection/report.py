@@ -69,6 +69,48 @@ def render_table(candidates: list[Candidate]) -> str:
     return "\n".join(lines)
 
 
+def render_markdown(candidates: list[Candidate], title: str = "A股盘后候选") -> str:
+    lines = [
+        f"# {title}",
+        "",
+        "|排名|股票代码|股票名称|所属板块|综合分|龙头类型|入场状态|形态风险分|",
+        "|---:|---|---|---|---:|---|---|---:|",
+    ]
+    for rank, candidate in enumerate(candidates, start=1):
+        lines.append(
+            "|".join(
+                [
+                    "",
+                    str(rank),
+                    candidate.stock.symbol,
+                    candidate.stock.name,
+                    candidate.sector,
+                    _score(candidate.composite_score),
+                    candidate.leader_type.value,
+                    candidate.entry_assessment.state.value,
+                    _score(candidate.risk_score),
+                    "",
+                ]
+            )
+        )
+    for rank, candidate in enumerate(candidates, start=1):
+        lines.extend(
+            [
+                "",
+                f"## {rank}. {candidate.stock.symbol} {candidate.stock.name}",
+                "",
+                f"- 所属板块：{candidate.sector}",
+                f"- 入场判断：{_join_items(candidate.entry_assessment.reasons)}",
+                f"- 入选理由：{_join_items(candidate.reasons)}",
+                f"- 风险提示：{_join_items(candidate.risk_notes) if candidate.risk_notes else '无'}",
+                f"- 观察计划：{_join_items(candidate.watch_plan.observation_conditions)}",
+                f"- 风险线：{_join_items(candidate.watch_plan.risk_lines)}",
+                f"- 失效条件：{_join_items(candidate.watch_plan.invalidation_conditions)}",
+            ]
+        )
+    return "\n".join(lines)
+
+
 def render_csv(candidates: list[Candidate]) -> str:
     output = io.StringIO()
     writer = csv.DictWriter(output, fieldnames=CSV_FIELDS)

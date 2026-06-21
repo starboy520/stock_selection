@@ -42,6 +42,12 @@ stock-select run --date 2026-06-18 --provider fixture --output csv --output-file
 
 默认示例使用确定性的 `fixture` provider，便于本地验证和测试。
 
+如果不想安装 console script，也可以直接用 Python 模块方式运行：
+
+```bash
+python3 -m stock_selection.cli run --date 2026-06-18 --provider fixture --output table
+```
+
 ## 真实数据源
 
 真实行情主线使用 Tushare，作为可选依赖安装。Token 不写入代码，运行前通过环境变量提供：
@@ -99,4 +105,30 @@ stock-select validate \
   --top 30 \
   --group-by entry_state,leader_type,sector \
   --sample-file outputs/signals/2026-06-18-h5.json
+```
+
+## 每日自动运行
+
+`daily` 命令用于每天盘后自动完成当日选股、到期复盘样本补齐和汇总报告更新。它默认使用 `tushare` 数据源：
+
+```bash
+python3 -m stock_selection.cli daily \
+  --date auto \
+  --provider tushare \
+  --horizons 1,3,5 \
+  --top 30 \
+  --allow-missing-sector \
+  --output-dir outputs
+```
+
+本地演示或测试可以改用 `fixture`：
+
+```bash
+python3 -m stock_selection.cli daily --date 2026-06-18 --provider fixture --output-dir /tmp/stock-selection-daily --horizons 1 --top 2
+```
+
+定时任务可以放到每天 19:00 之后运行，例如 cron：
+
+```cron
+0 19 * * 1-5 cd /home/qichengjie/workspace/stock_selection && /usr/bin/python3 -m stock_selection.cli daily --date auto --provider tushare --horizons 1,3,5 --top 30 --allow-missing-sector --output-dir outputs >> outputs/daily.log 2>&1
 ```
