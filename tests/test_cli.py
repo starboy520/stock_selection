@@ -84,6 +84,162 @@ def test_cli_top_one_limits_json_output(capsys):
     assert len(json.loads(captured.out)) == 1
 
 
+def test_cli_can_write_run_output_to_file(tmp_path, capsys):
+    output_path = tmp_path / "outputs" / "2026-06-18.csv"
+
+    exit_code = main(
+        [
+            "run",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--output",
+            "csv",
+            "--output-file",
+            str(output_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "已写入输出文件" in captured.out
+    assert output_path.exists()
+    assert "shape_risk_score" in output_path.read_text(encoding="utf-8")
+
+
+def test_cli_validate_outputs_forward_return_summary(capsys):
+    exit_code = main(
+        [
+            "validate",
+            "--signal-date",
+            "2026-06-17",
+            "--end-date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--horizon",
+            "1",
+            "--top",
+            "2",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "复盘区间" in captured.out
+    assert "1日收益" in captured.out
+    assert "上涨比例" in captured.out
+    assert "宽松成功率" in captured.out
+    assert "目标成功率" in captured.out
+
+
+def test_cli_validate_can_group_and_save_signal_samples(tmp_path, capsys):
+    sample_path = tmp_path / "signals" / "2026-06-17.json"
+
+    exit_code = main(
+        [
+            "validate",
+            "--signal-date",
+            "2026-06-17",
+            "--end-date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--horizon",
+            "1",
+            "--top",
+            "2",
+            "--group-by",
+            "entry_state,leader_type,sector",
+            "--sample-file",
+            str(sample_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "按入场状态" in captured.out
+    assert "按龙头类型" in captured.out
+    assert "按板块" in captured.out
+    assert sample_path.exists()
+    payload = json.loads(sample_path.read_text(encoding="utf-8"))
+    assert payload["signal_date"] == "2026-06-17"
+    assert payload["horizon"] == 1
+    assert payload["samples"]
+    assert {"wide_success", "target_success", "forward_return"} <= set(
+        payload["samples"][0]
+    )
+
+
+def test_cli_daily_defaults_provider_to_tushare(monkeypatch, tmp_path, capsys):
+    import stock_selection.cli as cli
+
+    seen = {}
+
+    def fake_build_provider(name, cache_dir, max_stocks):
+        seen["provider"] = name
+        raise RuntimeError("stop after provider selection")
+
+    monkeypatch.setattr(cli, "_build_provider", fake_build_provider)
+
+    exit_code = main(
+        [
+            "daily",
+            "--date",
+            "2026-06-18",
+            "--output-dir",
+            str(tmp_path),
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert seen["provider"] == "tushare"
+    assert "stop after provider selection" in captured.err
+
+
+def test_cli_daily_writes_outputs_with_fixture(tmp_path, capsys):
+    exit_code = main(
+        [
+            "daily",
+            "--date",
+            "2026-06-18",
+            "--provider",
+            "fixture",
+            "--output-dir",
+            str(tmp_path),
+            "--horizons",
+            "1",
+            "--top",
+            "2",
+        ]
+    )
+
+    captured = capsys.readouterr()
+    assert exit_code == 0
+    assert "每日任务" in captured.out
+    assert (tmp_path / "daily" / "2026-06-18-selection.json").exists()
+    assert (tmp_path / "daily" / "2026-06-18-selection.md").exists()
+    assert (tmp_path / "reports" / "validation-summary.md").exists()
+
+
+def test_cli_daily_reports_provider_error_without_traceback(monkeypatch, capsys):
+    import stock_selection.cli as cli
+
+    def raise_provider_error(name, cache_dir, max_stocks):
+        raise RuntimeError("Tushare request failed: daily unavailable")
+
+    monkeypatch.setattr(cli, "_build_provider", raise_provider_error)
+
+    exit_code = main(["daily", "--date", "2026-06-18"])
+
+    captured = capsys.readouterr()
+    assert exit_code == 2
+    assert "daily unavailable" in captured.err
+    assert "Traceback" not in captured.err
+
+
 def test_cli_sentiment_off_exits_successfully(capsys):
     exit_code = main(
         [

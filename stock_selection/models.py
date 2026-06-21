@@ -17,6 +17,17 @@ class LeaderType(str, Enum):
     FOLLOWER = "跟随股"
 
 
+class EntryState(str, Enum):
+    BREAKOUT_EXTENSION = "突破延续观察"
+    STRONG_CONSOLIDATION = "强势横盘观察"
+    WAIT_FOR_MA5_PULLBACK = "等待5日线回踩"
+    WAIT_FOR_MA10_PULLBACK = "等待10日线回踩"
+    HIGH_ACCELERATION_RISK = "高位加速风险"
+    HIGH_POSITION_RISK = "高位风险"
+    WATCH = "可观察"
+    AVOID = "不建议介入"
+
+
 @dataclass(frozen=True)
 class Stock:
     symbol: str
@@ -102,6 +113,12 @@ class WatchPlan:
 
 
 @dataclass(frozen=True)
+class EntryAssessment:
+    state: EntryState
+    reasons: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
 class Candidate:
     stock: Stock
     sector: str
@@ -115,3 +132,4 @@ class Candidate:
     reasons: list[str]
     risk_notes: list[str]
     watch_plan: WatchPlan
+    entry_assessment: EntryAssessment

@@ -19,7 +19,9 @@ CSV_FIELDS = [
     "leader_score",
     "leader_type",
     "sentiment_score",
-    "risk_score",
+    "shape_risk_score",
+    "entry_state",
+    "entry_reasons",
     "reasons",
     "risk_notes",
     "observation_conditions",
@@ -30,7 +32,7 @@ CSV_FIELDS = [
 
 def render_table(candidates: list[Candidate]) -> str:
     lines = [
-        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 风险分"
+        "排名 股票代码 股票名称 所属板块 综合分 板块分 趋势分 龙头分 龙头类型 情绪分 形态风险分 入场状态"
     ]
 
     for rank, candidate in enumerate(candidates, start=1):
@@ -48,9 +50,11 @@ def render_table(candidates: list[Candidate]) -> str:
                     candidate.leader_type.value,
                     _score(candidate.sentiment_score),
                     _score(candidate.risk_score),
+                    candidate.entry_assessment.state.value,
                 ]
             )
         )
+        lines.append(f"入场判断：{_join_items(candidate.entry_assessment.reasons)}")
         lines.append(f"理由：{_join_items(candidate.reasons)}")
         if candidate.risk_notes:
             lines.append(f"风险提示：{_join_items(candidate.risk_notes)}")
@@ -62,6 +66,48 @@ def render_table(candidates: list[Candidate]) -> str:
             f"失效条件：{_join_items(candidate.watch_plan.invalidation_conditions)}"
         )
 
+    return "\n".join(lines)
+
+
+def render_markdown(candidates: list[Candidate], title: str = "A股盘后候选") -> str:
+    lines = [
+        f"# {title}",
+        "",
+        "|排名|股票代码|股票名称|所属板块|综合分|龙头类型|入场状态|形态风险分|",
+        "|---:|---|---|---|---:|---|---|---:|",
+    ]
+    for rank, candidate in enumerate(candidates, start=1):
+        lines.append(
+            "|".join(
+                [
+                    "",
+                    str(rank),
+                    candidate.stock.symbol,
+                    candidate.stock.name,
+                    candidate.sector,
+                    _score(candidate.composite_score),
+                    candidate.leader_type.value,
+                    candidate.entry_assessment.state.value,
+                    _score(candidate.risk_score),
+                    "",
+                ]
+            )
+        )
+    for rank, candidate in enumerate(candidates, start=1):
+        lines.extend(
+            [
+                "",
+                f"## {rank}. {candidate.stock.symbol} {candidate.stock.name}",
+                "",
+                f"- 所属板块：{candidate.sector}",
+                f"- 入场判断：{_join_items(candidate.entry_assessment.reasons)}",
+                f"- 入选理由：{_join_items(candidate.reasons)}",
+                f"- 风险提示：{_join_items(candidate.risk_notes) if candidate.risk_notes else '无'}",
+                f"- 观察计划：{_join_items(candidate.watch_plan.observation_conditions)}",
+                f"- 风险线：{_join_items(candidate.watch_plan.risk_lines)}",
+                f"- 失效条件：{_join_items(candidate.watch_plan.invalidation_conditions)}",
+            ]
+        )
     return "\n".join(lines)
 
 
@@ -99,7 +145,9 @@ def _candidate_csv_row(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_score": candidate.leader_score,
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
-        "risk_score": candidate.risk_score,
+        "shape_risk_score": candidate.risk_score,
+        "entry_state": candidate.entry_assessment.state.value,
+        "entry_reasons": _join_items(candidate.entry_assessment.reasons),
         "reasons": _join_items(candidate.reasons),
         "risk_notes": _join_items(candidate.risk_notes),
         "observation_conditions": _join_items(
@@ -124,7 +172,9 @@ def _candidate_json(rank: int, candidate: Candidate) -> dict[str, Any]:
         "leader_score": candidate.leader_score,
         "leader_type": candidate.leader_type.value,
         "sentiment_score": candidate.sentiment_score,
-        "risk_score": candidate.risk_score,
+        "shape_risk_score": candidate.risk_score,
+        "entry_state": candidate.entry_assessment.state.value,
+        "entry_reasons": candidate.entry_assessment.reasons,
         "reasons": candidate.reasons,
         "risk_notes": candidate.risk_notes,
         "watch_plan": {

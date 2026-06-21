@@ -9,6 +9,7 @@ class FakeTushareClient:
         self.stock_calls = 0
         self.daily_calls = 0
         self.concept_calls = 0
+        self.trade_cal_calls = 0
 
     def stock_basic(self, exchange, list_status, fields):
         self.stock_calls += 1
@@ -58,11 +59,40 @@ class FakeTushareClient:
             },
         ]
 
-    def daily(self, ts_code, start_date, end_date):
+    def trade_cal(self, exchange, start_date, end_date, is_open, fields):
+        self.trade_cal_calls += 1
+        all_days = [
+            {"cal_date": "20260616", "is_open": 1},
+            {"cal_date": "20260617", "is_open": 1},
+            {"cal_date": "20260618", "is_open": 1},
+            {"cal_date": "20260619", "is_open": 1},
+            {"cal_date": "20260620", "is_open": 0},  # Weekend
+            {"cal_date": "20260621", "is_open": 0},  # Weekend
+            {"cal_date": "20260622", "is_open": 1},
+        ]
+        # Filter by date range
+        filtered = [
+            day for day in all_days
+            if start_date <= day["cal_date"] <= end_date
+        ]
+        # Filter by is_open if specified
+        if is_open == "1":
+            return [day for day in filtered if day["is_open"] == 1]
+        return filtered
+
+    def daily(
+        self,
+        ts_code=None,
+        start_date=None,
+        end_date=None,
+        trade_date=None,
+    ):
         self.daily_calls += 1
-        assert end_date == "20260618"
+        if end_date is not None:
+            assert end_date == "20260618"
         rows = [
             {
+                "ts_code": "000001.SZ",
                 "trade_date": "20260618",
                 "open": 10.8,
                 "high": 11.5,
@@ -72,6 +102,7 @@ class FakeTushareClient:
                 "amount": 1_200_000,
             },
             {
+                "ts_code": "000001.SZ",
                 "trade_date": "20260617",
                 "open": 10.5,
                 "high": 11.0,
@@ -81,6 +112,7 @@ class FakeTushareClient:
                 "amount": 1_000_000,
             },
             {
+                "ts_code": "000001.SZ",
                 "trade_date": "20260616",
                 "open": 10.0,
                 "high": 10.8,
@@ -90,11 +122,20 @@ class FakeTushareClient:
                 "amount": 900_000,
             },
         ]
-        if ts_code == "300001.SZ":
+        second_stock_rows = [
+            {**row, "close": row["close"] * 2, "open": row["open"] * 2}
+            for row in rows
+        ]
+        second_stock_rows = [
+            {**row, "ts_code": "300001.SZ"} for row in second_stock_rows
+        ]
+        if trade_date is not None:
             return [
-                {**row, "close": row["close"] * 2, "open": row["open"] * 2}
-                for row in rows
+                row for row in [*rows, *second_stock_rows]
+                if row["trade_date"] == trade_date
             ]
+        if ts_code == "300001.SZ":
+            return second_stock_rows
         return rows
 
     def dc_concept_cons(self, fields):
@@ -246,7 +287,19 @@ def test_tushare_provider_caches_raw_api_records(tmp_path):
 
     assert provider.get_daily_bars("000001", lookback_days=2, as_of="2026-06-18")
     assert provider.get_daily_bars("000001", lookback_days=2, as_of="2026-06-18")
-    assert client.daily_calls == 1
+    assert client.trade_cal_calls == 1
+    assert client.daily_calls == 3
+
+
+def test_tushare_provider_reuses_trade_day_daily_cache_across_symbols(tmp_path):
+    client = FakeTushareClient()
+    provider = TushareProvider(client=client, cache_dir=tmp_path)
+
+    assert provider.get_daily_bars("000001", lookback_days=2, as_of="2026-06-18")
+    assert provider.get_daily_bars("300001", lookback_days=2, as_of="2026-06-18")
+
+    assert client.trade_cal_calls == 1
+    assert client.daily_calls == 3
 
 
 def test_tushare_provider_collects_diagnostics(tmp_path):
@@ -305,3 +358,11 @@ def test_tushare_provider_maps_market_enhancement_data():
     assert moneyflow["000001"].net_mf_amount == 3200.5
     assert top_list["000001"].reason == "日涨幅偏离值达7%"
     assert hot_ranks["000001"].rank == 18
+
+
+def test_tushare_provider_get_trading_days_filters_open_days():
+    provider = TushareProvider(client=FakeTushareClient())
+
+    days = provider.get_trading_days("2026-06-18", "2026-06-22")
+
+    assert days == ["2026-06-18", "2026-06-19", "2026-06-22"]

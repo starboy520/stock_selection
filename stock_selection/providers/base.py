@@ -29,3 +29,6 @@ class DataProvider(Protocol):
 
     def get_news(self, date: str) -> list[NewsItem]:
         ...
+
+    def get_trading_days(self, start: str, end: str) -> list[str]:
+        ...

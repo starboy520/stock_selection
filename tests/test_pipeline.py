@@ -14,7 +14,7 @@ from stock_selection.models import (
 )
 from stock_selection.providers.fixture_provider import FixtureProvider
 from stock_selection.ranking import run_selection
-from stock_selection.report import render_csv, render_json, render_table
+from stock_selection.report import render_csv, render_json, render_markdown, render_table
 
 
 class RaisingNewsProvider(FixtureProvider):
@@ -250,17 +250,35 @@ def test_report_outputs_include_scores_reasons_and_watch_plan():
 
     assert "综合分" in table
     assert "龙头类型" in table
+    assert "形态风险分" in table
+    assert "入场状态" in table
     assert "观察计划" in table
     assert all(term not in table for term in ["买入", "卖出", "目标价"])
     assert all(term not in csv_output for term in ["买入", "卖出", "目标价"])
     assert all(term not in json_output for term in ["买入", "卖出", "目标价"])
     assert "rank,symbol,name,sector,composite_score" in csv_output
     csv_rows = list(csv.DictReader(StringIO(csv_output)))
+    assert csv_rows[0]["shape_risk_score"]
+    assert csv_rows[0]["entry_state"]
     assert csv_rows[0]["risk_lines"]
     parsed = json.loads(json_output)
     watch_plan = parsed[0]["watch_plan"]
     assert parsed[0]["rank"] == 1
+    assert parsed[0]["shape_risk_score"] >= 0
+    assert parsed[0]["entry_state"]
     assert csv_rows[0]["rank"] == "1"
     assert watch_plan["observation_conditions"]
     assert watch_plan["risk_lines"]
     assert watch_plan["invalidation_conditions"]
+
+
+def test_markdown_report_keeps_summary_table_before_details():
+    config = load_config("config.yaml")
+    provider = FixtureProvider()
+    candidates = run_selection(config, provider, date="2026-06-18")
+
+    markdown = render_markdown(candidates[:2])
+
+    second_row_index = markdown.index("|2|")
+    first_detail_index = markdown.index("## 1.")
+    assert second_row_index < first_detail_index

@@ -1,5 +1,6 @@
 .superpowers/
 .cache/
+outputs/
 .venv/
 *.egg-info/
 __pycache__/
