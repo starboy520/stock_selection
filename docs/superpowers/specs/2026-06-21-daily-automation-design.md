@@ -171,7 +171,7 @@ stock_selection/summary.py
 `daily` 命令建议支持：
 
 - `--date`：`auto` 或 `YYYY-MM-DD`。
-- `--provider`：`fixture` 或 `tushare`。
+- `--provider`：默认 `tushare`；`fixture` 仅用于本地测试和演示。
 - `--horizons`：逗号分隔，默认 `1,3,5`。
 - `--top`：候选数量，默认沿用配置。
 - `--target-return`：目标成功率阈值，默认 `0.03`。
