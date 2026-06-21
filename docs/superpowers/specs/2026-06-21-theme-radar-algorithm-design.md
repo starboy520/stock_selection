@@ -198,6 +198,54 @@ A/B 解释“为什么可能有题材”，D 验证“市场是否承认这个�
 
 稳定 `theme_id` 必须来自知识库，而不能来自 LLM 每天生成的中文名。LLM 可以提出合并建议，但合并结果必须落到稳定 ID 或知识库关系上，避免状态机历史断裂。
 
+### 重叠题材的归属和去重
+
+题材允许重叠，但市场确认和扩散统计不能重复计票。
+
+如果一只股票同时属于多个题材，例如机器视觉同时属于智能制造、机器人和 AI 应用，它不能在每个题材里都按 100% 权重贡献涨停、上涨家数、成交额和扩散广度，否则会造成多个重叠题材互相灌水。
+
+第一版应使用显式归属权重：
+
+```text
+stock_theme_weight(symbol, theme_id, window) in [0, 1]
+```
+
+单只股票在同一窗口内对所有相关题材的贡献权重总和原则上不超过 `1.0`。
+
+归属权重来源：
+
+- 知识库静态关联：给出候选题材集合。
+- 当日涨停原因、热榜原因、新闻标题：判断主题材归因。
+- LLM 语义裁决：在候选题材内辅助分配权重，但不能凭空新增题材。
+- 市场证据：若资金和媒体叙事明显集中在某一主题材，该主题材权重更高。
+
+示例：
+
+```text
+某机器视觉股票当天涨停
+涨停原因主要是机器人
+同时具备智能制造和 AI 应用属性
+
+机器人：0.6
+智能制造：0.3
+AI 应用：0.1
+```
+
+所有计数型指标都应使用加权贡献：
+
+- 涨停家数。
+- 上涨家数占比。
+- 核心池强度。
+- 成交额贡献。
+- `market_score`。
+- `diffusion_breadth`。
+
+报告中可以保留共享标的提示：
+
+```text
+该题材的市场确认包含共享标的，部分强度来自机器人/智能制造重叠方向。
+```
+
 第一版优先覆盖高频题材：
 
 - AI 算力。
@@ -400,6 +448,22 @@ position_score 衡量交易拥挤和兑现程度，不直接等于看空。
 fatigue_raw = expected_market_response - actual_market_response
 ```
 
+这里的残差必须在同一量纲下计算。`message_score`、`spread_score` 和 `market_score` 表达的是不同对象，不能直接把消息强度和市场确认相减。
+
+因此 `expected_market_response` 必须是一个校准映射：
+
+```text
+expected_market_response = g(message_score, spread_score, previous_market_score)
+```
+
+其中 `g(...)` 的输出必须和 `market_score` 使用同一尺度，例如都归一化到 `0-100` 的市场确认量纲。没有历史数据拟合前，第一版可以使用规则校准表或人工标注样例校准；后续再用历史样本拟合 `g(...)`。
+
+原则：
+
+```text
+先把消息和传播映射成“预期市场确认”，再与实际 market_score 做残差。
+```
+
 其中：
 
 ```text
@@ -407,14 +471,17 @@ expected_market_response = f(message_score, spread_score, previous_market_score)
 actual_market_response = current_market_score
 ```
 
-第一版可使用简化形式：
+第一版可使用临时启发式形式，但必须标注为待校准模型，而不是最终公式：
 
 ```text
 expected_market_response =
   0.45 * message_score
 + 0.25 * spread_score
 + 0.20 * previous_market_score
++ 0.10 * baseline_market_prior
 ```
+
+`baseline_market_prior` 表示题材在无新增消息时的基础市场反馈预期，可由近期平均 `market_score`、大盘环境或题材历史活跃度给出。权重和分档必须通过人工样例或历史回放校准，不能固定为拍脑袋常数。
 
 再结合位置放大器：
 
@@ -798,6 +865,25 @@ fatigue_score 下降
 更合理：分歧修复预期 / 新催化待市场确认
 ```
 
+weekend 在指标层也必须降级处理：
+
+- `market_score`：冻结为最近一个交易日的市场确认，只作为位置和历史背景，不当作周末新增确认。
+- `position_score`：使用最近一个交易日的位置状态，可以继续作为风险约束。
+- `fatigue_score`：不使用周末消息直接计算完整残差，因为 `actual_market_response` 没有更新；只能输出 `pending_fatigue` 或“钝化待确认”。
+- `divergence_resolution`：保持 `unknown`，因为需要下一交易日承接验证。
+- `diffusion_breadth` 和 `diffusion_quality`：若只来自消息映射，标记为“预期扩散”；若来自上周五市场数据，则标记为“已交易扩散”。
+- `confirmation_status`：多数 weekend 结论应为 `pending`，除非判断只依赖明确负面、监管或已存在的历史市场状态。
+
+weekend 的主要产物是：
+
+```text
+消息边际变化
+传播升温程度
+下周观察点
+风险温度调整
+待市场确认的阶段假设
+```
+
 ## 趋势阶段短路决策树
 
 趋势阶段不并列打分后取最高，而是按优先级短路裁决。
@@ -842,6 +928,27 @@ fatigue_score 下降
 - `fatigue_score` 低。
 
 `market_score` 可以低，因为市场未充分确认正是新发酵的特征。
+
+新发酵特判必须带 guard，避免刚退潮或高位题材被新消息重新误判为“新题材”：
+
+```text
+if previous_stage in [主升确认, 高位加速, 补涨扩散, 退潮风险]
+  and history_age <= recent_window:
+    不进入新发酵分支
+    转入 risk 或 repair 模式判断
+```
+
+对于昨天仍处于退潮风险、今天出现强新消息的题材，合理输出通常是：
+
+```text
+分歧修复预期 / 新催化待确认
+```
+
+而不是：
+
+```text
+新发酵
+```
 
 ### 2. 退潮风险
 
@@ -1251,6 +1358,75 @@ JSON 面向历史沉淀和后续算法迭代，至少应包含：
 - 模型裁决结果。
 - 人工反馈状态。
 
+### 题材排名
+
+报告里的题材排名必须由显式 `theme_priority` 决定，而不是按单个指标或 LLM 主观排序。
+
+`theme_priority` 是用于排序的综合优先级，不等同于看多分数。它表达“这个题材在当前窗口最值得被放到报告前面”的程度。
+
+第一版建议按动态权重模式计算：
+
+```text
+theme_priority = h(mode, base_scores, derived_scores, confidence)
+```
+
+不同模式下重点不同：
+
+- `discovery`：更重 `information_delta`、`message_score`、`spread_score`，并用 `position_score` 约束。
+- `confirmation`：更重 `market_score`、核心池状态和板块整体强度。
+- `risk`：更重 `position_score`、`fatigue_score`、`divergence_pressure` 和负反馈。
+- `repair`：更重 `market_score` 回升、核心池恢复和 `fatigue_score` 下降。
+
+排序应保留原因：
+
+```text
+排名靠前原因：高边际消息 + 传播升温 + 低位待确认
+排名靠前原因：市场确认强 + 核心池 active
+排名靠前原因：高风险钝化，需优先观察退潮
+```
+
+这样报告既能把强题材排前，也能把高风险主线排前提醒。
+
+### 置信度
+
+置信度必须可计算，而不是纯主观标签。
+
+第一版可由以下维度合成：
+
+```text
+confidence =
+  data_completeness
++ evidence_consistency
++ history_sufficiency
++ market_data_quality
++ llm_rule_agreement
+```
+
+维度说明：
+
+- `data_completeness`：A/B/D 数据是否齐全，窗口是否完整。
+- `evidence_consistency`：消息、传播、市场反馈是否互相支持。
+- `history_sufficiency`：是否有足够历史状态和前一日基线。
+- `market_data_quality`：D 类数据是否可用，是否只是 stale 数据。
+- `llm_rule_agreement`：LLM 裁决是否和规则裁决一致。
+
+降置信度情形：
+
+- 冷启动。
+- 历史断更。
+- D 类市场确认缺失。
+- weekend 中市场数据冻结。
+- 题材重叠严重且归属不清。
+- LLM 判断和规则短路决策冲突。
+- 核心池为空或仅来自知识库候选。
+
+低置信度不意味着删除题材，而是输出应更谨慎：
+
+```text
+置信度：低
+原因：周末窗口无新增市场确认，核心池待验证。
+```
+
 报告应避免绝对化表达：
 
 - 不写“该题材将上涨”。
@@ -1308,6 +1484,12 @@ evidence = normalize(A, B, D)
 
 themes = recall_themes(evidence, taxonomy)
 
+theme_exposure = assign_theme_exposure(
+  themes,
+  evidence,
+  taxonomy
+)
+
 base_scores = compute_base_scores(themes, evidence)
 
 derived_scores = compute_derived_scores(
@@ -1347,6 +1529,13 @@ result = consistency_check(
   marginal_change,
   secondary_signals
 )
+
+priority = compute_theme_priority(
+  mode,
+  base_scores,
+  derived_scores,
+  confidence
+)
 ```
 
 ## 后续详细设计方向
@@ -1357,8 +1546,12 @@ result = consistency_check(
 - D 类市场确认 provider 的可得性和降级策略。
 - 题材知识库数据结构。
 - 稳定题材 ID、合并和拆分规则。
+- 重叠题材归属权重和共享标的去重规则。
 - 核心标的池更新规则。
 - 基础指标和派生指标的具体档位、阈值和权重。
+- `expected_market_response` 的校准方法。
+- `theme_priority` 排名函数。
+- `confidence` 置信度函数。
 - daily 与 weekend 的不同聚合窗口。
 - 历史状态文件格式。
 - 冷启动和历史缺失的具体输出规则。
