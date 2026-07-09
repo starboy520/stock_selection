@@ -462,16 +462,10 @@ expected_market_response = g(message_score, spread_score, previous_market_score)
 
 ```text
 先把消息和传播映射成“预期市场确认”，再与实际 market_score 做残差。
-```
-
-其中：
-
-```text
-expected_market_response = f(message_score, spread_score, previous_market_score)
 actual_market_response = current_market_score
 ```
 
-第一版可使用临时启发式形式，但必须标注为待校准模型，而不是最终公式：
+第一版可使用 `g(...)` 的临时启发式近似，但必须标注为待校准模型，而不是最终公式：
 
 ```text
 expected_market_response =
